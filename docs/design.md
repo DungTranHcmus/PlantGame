@@ -6,7 +6,7 @@ Game nuôi cây 2D (C++ / Qt). Người chơi đăng ký, chọn hạt khởi đ
 ## 2. Luật chơi
 | Cơ chế | Luật |
 |---|---|
-| Khởi đầu | Chọn 1 trong 2 hạt: hoa (rose) hoặc cây (orange). 100 coins, 1 slot |
+| Khởi đầu | Chọn 1 trong 2 hạt: cây thu hoạch 1 lần (củ cải) hoặc cây hái trái (cà chua). 100 coins, 1 slot |
 | Water | −1%/phút. Tưới +20% |
 | Nutrient | 12 giờ sau lần bón gần nhất: −1%/giờ. Sau 12 giờ: −1% mỗi 10 phút |
 | Bón phân | +25% Nutrient, rút ngắn 5 phút thời gian lớn. Bón lần thứ 4 trong 10 phút thì cây chết (có hộp thoại cảnh báo trước) |
@@ -20,22 +20,28 @@ Game nuôi cây 2D (C++ / Qt). Người chơi đăng ký, chọn hạt khởi đ
 ## 3. Các loại cây
 | Lớp | Hành vi khi chín | Sau đó |
 |---|---|---|
-| Flower | Bán 1 lần lấy coins | Slot tự trống |
-| FruitTree | Hái trái, trái mọc lại sau một khoảng thời gian | Để lại hoặc xúc cây |
-| OrnamentalPlant | Không có sản phẩm, tích XP thụ động mỗi giờ | Để lại hoặc xúc cây |
+| Crop | Thu hoạch 1 lần lấy coins | Slot tự trống |
+| FruitTree | Hái trái, trái mọc lại sau một khoảng thời gian | Cây ở lại |
+| OrnamentalPlant | Không có sản phẩm, tích XP thụ động mỗi giờ (chưa có asset, làm sau) | Để lại hoặc xúc cây |
 
-| Loài | Lớp | Giá hạt | Giá bán | Thời gian lớn |
-|---|---|---|---|---|
-| sunflower | Flower | 30 | 70 | 30 phút |
-| rose | Flower | 50 | 120 | 40 phút |
-| orange | FruitTree | 80 | 60/lần hái | 60 phút (trái mọc lại 30 phút) |
-| cactus | OrnamentalPlant | 60 | – | 90 phút (5 XP/giờ) |
+| Loài | Lớp | Giá hạt | Giá bán | Thời gian lớn | Số khung hình |
+|---|---|---|---|---|---|
+| radish (củ cải) | Crop | 10 | 25 | 15 phút | 8 |
+| carrot (cà rốt) | Crop | 20 | 50 | 30 phút | 16 |
+| cabbage (bắp cải) | Crop | 35 | 90 | 45 phút | 20 |
+| pumpkin (bí ngô) | Crop | 100 | 260 | 90 phút | 20 |
+| tomato (cà chua) | FruitTree | 60 | 40/lần hái | 60 phút (trái mọc lại 30 phút) | 20 |
+| pepper (ớt) | FruitTree | 50 | 35/lần hái | 50 phút (25 phút) | 12 |
+| eggplant (cà tím) | FruitTree | 55 | 38/lần hái | 50 phút (25 phút) | 9 |
+| cucumber (dưa leo) | FruitTree | 60 | 40/lần hái | 60 phút (30 phút) | 20 |
+
+Hình ảnh: mỗi loài có chuỗi khung hình 32×32; khung hiển thị chọn theo tiến độ lớn `frame = progress / growMinutes × (số khung − 1)`. Cây héo được tạo bằng code (đổi sang tông xám/nâu), không cần asset riêng.
 
 ## 4. Nguyên tắc kiến trúc
 - `core/` không dùng Qt. `ui/` chỉ hiển thị và gọi `core/`.
 - Thời gian tính theo mốc, không trừ theo timer: `advance(minutes, rate, offline)` dùng chung cho online và offline.
 - `Clock::timeScale` cho phép tua nhanh (x1/x10/x60) để demo.
-- Loài cây là dữ liệu (`SpeciesInfo`); lớp con theo hành vi (`Flower`, `FruitTree`, `OrnamentalPlant`).
+- Loài cây là dữ liệu (`SpeciesInfo`); lớp con theo hành vi (`Crop`, `FruitTree`, `OrnamentalPlant`).
 - Pattern: Factory (`PlantFactory`), Singleton (`GameManager`), Strategy (`PasswordHasher`).
 - Lưu dữ liệu: JSON, mỗi tài khoản một file.
 

@@ -6,7 +6,7 @@ namespace pg {
 using Minutes   = double;        // thoi gian TRONG GAME, don vi phut
 using Timestamp = std::int64_t;  // giay (epoch), dung cho moc thoat game
 
-enum class PlantKind { Flower, FruitTree, Ornamental };
+enum class PlantKind { Crop, FruitTree, Ornamental };
 
 // Hat -> Mam -> Lon -> Ra hoa/trai ; Withered = heo hoac chet
 enum class Stage { Seed, Sprout, Grown, Mature, Withered };

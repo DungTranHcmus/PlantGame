@@ -16,8 +16,9 @@ classDiagram
         +kind() PlantKind*
         +canKeep() bool*
         +harvest() HarvestResult*
+        +frameIndex() int
     }
-    class Flower
+    class Crop
     class FruitTree
     class OrnamentalPlant
     class Pest {
@@ -108,7 +109,7 @@ classDiagram
         +load(player, path)$ bool
     }
 
-    Plant <|-- Flower
+    Plant <|-- Crop
     Plant <|-- FruitTree
     Plant <|-- OrnamentalPlant
     Plant "1" *-- "0..5" Pest

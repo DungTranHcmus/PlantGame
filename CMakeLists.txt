@@ -18,3 +18,4 @@ file(GLOB_RECURSE ASSET_FILES RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS ass
 qt_add_resources(PlantGame "assets" PREFIX "/" FILES ${ASSET_FILES})
 
 target_link_libraries(PlantGame PRIVATE Qt6::Widgets)
+add_executable(core_test tests/test_plant.cpp core/Plant.cpp core/PlantFactory.cpp)

@@ -34,6 +34,7 @@ public:
 
     // ---- Cac ham ao: moi loai cay tu quyet dinh (DA HINH) ----
     virtual PlantKind    kind() const = 0;
+    virtual int          frameIndex() const;      // khung anh can ve (0-based)
     virtual bool         canKeep() const = 0;     // sau khi thu hoach co the de lai khong
     virtual HarvestResult harvest() = 0;
 
@@ -86,10 +87,10 @@ private:
 };
 
 // --- Ba loai cay ---
-class Flower : public Plant {            // ban 1 lan, slot tro lai trong
+class Crop : public Plant {              // thu hoach 1 lan, slot tro lai trong
 public:
     using Plant::Plant;
-    PlantKind kind() const override { return PlantKind::Flower; }
+    PlantKind kind() const override { return PlantKind::Crop; }
     bool canKeep() const override { return false; }
     HarvestResult harvest() override;
 };
@@ -101,6 +102,7 @@ public:
     bool canKeep() const override { return true; }
     HarvestResult harvest() override;
     bool hasFruit() const { return auxFlag_; }
+    int  frameIndex() const override;
 protected:
     void onStep(Minutes dt) override;
     void onMature() override { auxFlag_ = true; }
