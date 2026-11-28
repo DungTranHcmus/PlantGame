@@ -1,0 +1,135 @@
+classDiagram
+    class Plant {
+        <<abstract>>
+        -SpeciesInfo info
+        -double water
+        -double nutrient
+        -double health
+        -double growthProgress
+        -Stage stage
+        +advance(minutes, rate, offline)
+        +waterPlant()
+        +fertilize()
+        +wouldDieIfFertilized() bool
+        +removePest(index) bool
+        +addPests(count)
+        +kind() PlantKind*
+        +canKeep() bool*
+        +harvest() HarvestResult*
+    }
+    class Flower
+    class FruitTree
+    class OrnamentalPlant
+    class Pest {
+        +double x
+        +double y
+    }
+    class PlantFactory {
+        +create(speciesId)$ Plant
+        +fromState(state)$ Plant
+    }
+    class GardenSlot {
+        -string potSkinId
+        -string decorId
+        +plantSeed(plant)
+        +clear()
+        +empty() bool
+    }
+    class Garden {
+        -int unlocked
+        +unlockNext()
+        +nextSlotPrice() int
+        +advanceAll(minutes, rate, offline)
+    }
+    class Item {
+        <<abstract>>
+        -string id
+        -string name
+        -int price
+        -int unlockLevel
+        +type() ItemType*
+    }
+    class Seed
+    class Fertilizer
+    class Cosmetic {
+        <<abstract>>
+        -string assetPath
+    }
+    class PotSkin
+    class PlantDecor
+    class Background
+    class Inventory {
+        +add(id, qty)
+        +remove(id, qty) bool
+        +count(id) int
+    }
+    class Shop {
+        +list(type)
+        +buy(player, id, qty) BuyResult
+    }
+    class Player {
+        -string username
+        -int coins
+        -Progress progress
+        +spendCoins(c) bool
+        +addXp(xp)
+        +buyNextSlot() bool
+    }
+    class LevelSystem {
+        +xpForNext(level)$ int
+        +addXp(progress, xp)$ LevelReward
+    }
+    class PestEvent {
+        +onLogin(garden, awayMinutes, rng)$ int
+    }
+    class Clock {
+        -double timeScale
+        +tick() Minutes
+    }
+    class GameManager {
+        <<singleton>>
+        +instance()$ GameManager
+        +startSession(player, now)
+        +tick()
+        +endSession(now)
+    }
+    class AuthManager {
+        +registerUser(user, pass)
+        +login(user, pass)
+        +changePassword(user, old, new)
+    }
+    class PasswordHasher {
+        <<interface>>
+        +hash(password, salt)* string
+        +makeSalt()* string
+    }
+    class SaveManager {
+        +save(player, path)$ bool
+        +load(player, path)$ bool
+    }
+
+    Plant <|-- Flower
+    Plant <|-- FruitTree
+    Plant <|-- OrnamentalPlant
+    Plant "1" *-- "0..5" Pest
+    PlantFactory ..> Plant : creates
+    GardenSlot "1" o-- "0..1" Plant
+    Garden "1" *-- "5" GardenSlot
+    Player "1" *-- "1" Garden
+    Player "1" *-- "1" Inventory
+    Item <|-- Seed
+    Item <|-- Fertilizer
+    Item <|-- Cosmetic
+    Cosmetic <|-- PotSkin
+    Cosmetic <|-- PlantDecor
+    Cosmetic <|-- Background
+    Shop "1" o-- "*" Item
+    Shop ..> Player : charges
+    Player ..> LevelSystem : uses
+    PestEvent ..> Garden : affects
+    GameManager --> Player
+    GameManager --> Shop
+    GameManager --> Clock
+    GameManager ..> PestEvent : triggers
+    AuthManager --> PasswordHasher
+    SaveManager ..> Player : persists

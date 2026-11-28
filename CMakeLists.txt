@@ -12,6 +12,9 @@ add_executable(PlantGame
     main.cpp
     MainWindow.h MainWindow.cpp
     core/Game.h core/Game.cpp
-    resources.qrc
 )
+
+file(GLOB_RECURSE ASSET_FILES RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS assets/*.png)
+qt_add_resources(PlantGame "assets" PREFIX "/" FILES ${ASSET_FILES})
+
 target_link_libraries(PlantGame PRIVATE Qt6::Widgets)
