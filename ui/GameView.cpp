@@ -2,8 +2,16 @@
 #include <QPainter>
 
 GameView::GameView(QWidget* parent)
-    : QWidget(parent), m_background(":/assets/ui/background.png") {
+    : QWidget(parent), m_default(":/assets/ui/background.png") {
+    m_background = m_default;
     setMinimumSize(480, 270);
+}
+
+void GameView::setBackground(const QString& resPath) {
+    QPixmap pm;
+    if (!resPath.isEmpty()) pm.load(resPath);
+    m_background = pm.isNull() ? m_default : pm;   // khong co anh thi giu anh mac dinh
+    update();
 }
 
 void GameView::paintEvent(QPaintEvent*) {

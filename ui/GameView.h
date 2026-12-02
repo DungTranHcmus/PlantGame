@@ -1,5 +1,6 @@
 #pragma once
 #include <QPixmap>
+#include <QString>
 #include <QWidget>
 
 // Widget chính của game: tự vẽ ảnh nền phủ kín cửa sổ.
@@ -9,9 +10,13 @@ class GameView : public QWidget {
 public:
     explicit GameView(QWidget* parent = nullptr);
 
+    // Doi anh nen (duong dan Qt resource). Rong / khong doc duoc anh => ve lai anh mac dinh.
+    void setBackground(const QString& resPath);
+
 protected:
     void paintEvent(QPaintEvent* event) override;
 
 private:
-    QPixmap m_background;
+    QPixmap m_default;      // :/assets/ui/background.png
+    QPixmap m_background;   // anh dang ve
 };

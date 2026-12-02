@@ -14,7 +14,8 @@ class QProgressBar;
 class QPushButton;
 class QStackedLayout;
 class SlotWidget;
-namespace ui { class AuthOverlay; }
+class GameView;
+namespace ui { class AuthOverlay; class ShopOverlay; class BagOverlay; }
 
 // Màn hình chính kiểu HUD: các thẻ nhỏ đặt ở 4 góc, 5 ô vườn ở giữa, nút hành động ở dưới.
 // MainWindow chỉ nối UI với core/ (Player, Garden, Plant); không chứa luật chơi.
@@ -33,6 +34,14 @@ private:
     void enterGame(const QString& userKey);
     void logout();
     void doSettingsMenu();
+    void openShop();
+    void closeShop();
+    void openBag();
+    void closeBag();
+    void equipPot(const QString& potId);          // dung chung cho Shop va Bag
+    void equipBackground(const QString& bgId);
+    void plantFromBag(const QString& speciesId);
+    void applyBackground();                      // ap dung nen dang trang bi (neu co anh)
     bool saveProgress();
     QString savePath(const QString& userKey) const;
 
@@ -74,6 +83,9 @@ private:
     QtPasswordHasher m_hasher;
     pg::AuthManager  m_authManager;
     ui::AuthOverlay* m_auth = nullptr;
+    ui::ShopOverlay* m_shop = nullptr;
+    ui::BagOverlay*  m_bag = nullptr;
+    GameView*        m_view = nullptr;
     QStackedLayout*  m_stack = nullptr;
     bool             m_inGame = false;
     QString          m_userKey;            // tên đăng nhập viết thường, dùng làm tên file

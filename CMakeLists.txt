@@ -30,6 +30,8 @@ add_executable(PlantGame
     ui/PlantView.h ui/PlantView.cpp
     ui/GameScreen.h ui/GameScreen.cpp
     ui/AuthOverlay.h ui/AuthOverlay.cpp
+    ui/ShopOverlay.h ui/ShopOverlay.cpp
+    ui/BagOverlay.h ui/BagOverlay.cpp
 )
 
 # Nap anh + font vao Qt resource: ":/assets/..."

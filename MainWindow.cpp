@@ -23,7 +23,9 @@
 #include "core/PlantQuery.h"
 #include "core/SaveManager.h"
 #include "ui/AuthOverlay.h"
+#include "ui/BagOverlay.h"
 #include "ui/GameView.h"
+#include "ui/ShopOverlay.h"
 #include "ui/SlotWidget.h"
 
 namespace {
@@ -103,7 +105,8 @@ MainWindow::MainWindow(QWidget* parent)
     setMinimumSize(900, 600);
 
     // Bố cục lưới 3x3: góc là thẻ HUD, hàng giữa (cả 3 cột) là 5 ô vườn
-    auto* central = new GameView;                 // màn hình chơi
+    m_view = new GameView;
+    auto* central = m_view;                 // màn hình chơi
     auto* root = new QGridLayout(central);
     root->setContentsMargins(14, 12, 14, 12);
     root->setHorizontalSpacing(12);
@@ -140,10 +143,27 @@ MainWindow::MainWindow(QWidget* parent)
     m_stack->setStackingMode(QStackedLayout::StackAll);
     m_stack->addWidget(central);   // index 0
     m_stack->addWidget(m_auth);    // index 1
+    m_shop = new ui::ShopOverlay(m_player, pg::GameManager::instance().shop());
+    m_stack->addWidget(m_shop);    // index 2 (an cho den khi bam Shop)
+    m_shop->hide();
+    m_bag = new ui::BagOverlay(m_player, pg::GameManager::instance().shop());
+    m_stack->addWidget(m_bag);     // index 3 (an cho den khi bam Bag)
+    m_bag->hide();
     m_stack->setCurrentWidget(m_auth);
     setCentralWidget(stage);
     connect(m_auth, &ui::AuthOverlay::loginSubmitted,  this, &MainWindow::onLogin);
     connect(m_auth, &ui::AuthOverlay::signupSubmitted, this, &MainWindow::onSignup);
+
+    connect(m_shop, &ui::ShopOverlay::closeRequested, this, &MainWindow::closeShop);
+    connect(m_shop, &ui::ShopOverlay::purchased,      this, &MainWindow::refresh);
+    connect(m_shop, &ui::ShopOverlay::equipPotRequested,        this, &MainWindow::equipPot);
+    connect(m_shop, &ui::ShopOverlay::equipBackgroundRequested, this, &MainWindow::equipBackground);
+
+    connect(m_bag, &ui::BagOverlay::closeRequested,             this, &MainWindow::closeBag);
+    connect(m_bag, &ui::BagOverlay::equipPotRequested,          this, &MainWindow::equipPot);
+    connect(m_bag, &ui::BagOverlay::equipBackgroundRequested,   this, &MainWindow::equipBackground);
+    connect(m_bag, &ui::BagOverlay::plantSeedRequested,         this, &MainWindow::plantFromBag);
+    connect(m_bag, &ui::BagOverlay::useFertilizerRequested,     this, &MainWindow::doFertilize);
 
     setStyleSheet(R"(
         GameView QLabel { font-size: 14px; color: #2e5d46; }
@@ -347,6 +367,10 @@ QWidget* MainWindow::buildIconBar() {
         const QString msg = d.message;
         if (QString(d.text) == "Menu")
             connect(b, &QPushButton::clicked, this, &MainWindow::doSettingsMenu);
+        else if (QString(d.text) == "Shop")
+            connect(b, &QPushButton::clicked, this, &MainWindow::openShop);
+        else if (QString(d.text) == "Bag")
+            connect(b, &QPushButton::clicked, this, &MainWindow::openBag);
         else
             connect(b, &QPushButton::clicked, this, [this, msg] { announce(msg); });
         row->addWidget(b);
@@ -474,6 +498,7 @@ void MainWindow::enterGame(const QString& userKey) {
     m_stack->setCurrentIndex(0);                    // hiện màn hình chơi
     m_auth->hide();
     selectSlot(0);
+    applyBackground();
     refresh();
     announce(pests > 0 ? "Pests attacked while you were away! Tap them to remove."
                        : "Welcome! Water your plants and harvest when they are ready.");
@@ -485,12 +510,70 @@ void MainWindow::logout() {
     m_inGame = false;
     m_userKey.clear();
     m_player = pg::Player("Guest");                 // dọn màn hình phía sau lớp đăng nhập
+    m_shop->hide();
+    m_bag->hide();
     selectSlot(0);
+    applyBackground();
     refresh();
 
     m_auth->reset();
     m_auth->show();
     m_stack->setCurrentWidget(m_auth);
+}
+
+void MainWindow::openShop() {
+    if (!m_inGame) return;
+    m_shop->open(m_selected);
+    m_shop->show();
+    m_stack->setCurrentWidget(m_shop);              // nam tren man hinh choi (StackAll)
+    m_shop->setFocus();                             // de phim Esc dong duoc Shop
+}
+
+void MainWindow::closeShop() {
+    m_shop->hide();
+    m_stack->setCurrentIndex(0);
+    refresh();
+}
+
+void MainWindow::openBag() {
+    if (!m_inGame) return;
+    m_bag->open(m_selected);
+    m_bag->show();
+    m_stack->setCurrentWidget(m_bag);
+    m_bag->setFocus();
+}
+
+void MainWindow::closeBag() {
+    m_bag->hide();
+    m_stack->setCurrentIndex(0);
+    refresh();
+}
+
+void MainWindow::equipPot(const QString& potId) {
+    if (m_player.equipPot(m_selected, potId.toStdString())) announce("Pot changed.");
+    else announce("Could not change the pot of this slot.");
+    refresh();
+}
+
+void MainWindow::equipBackground(const QString& bgId) {
+    if (m_player.equipBackground(bgId.toStdString())) { applyBackground(); announce("Background changed."); }
+    else announce("You do not own that background.");
+}
+
+void MainWindow::plantFromBag(const QString& speciesId) {
+    const std::string id = speciesId.toStdString();
+    if (!m_player.plantSeed(m_selected, id)) { announce("Select an empty slot first."); return; }
+    const pg::SpeciesInfo* sp = pg::PlantFactory::find(id);
+    announce(QString("Planted %1.").arg(sp ? QString::fromStdString(sp->displayName) : QString()));
+    refresh();
+}
+
+void MainWindow::applyBackground() {
+    QString path;                                   // rong = anh mac dinh
+    const pg::Item* it = pg::GameManager::instance().shop().find(m_player.backgroundId());
+    if (it && it->type() == pg::ItemType::Background)
+        path = ":/" + QString::fromStdString(static_cast<const pg::Background*>(it)->assetPath());
+    m_view->setBackground(path);
 }
 
 void MainWindow::doSettingsMenu() {
@@ -613,28 +696,33 @@ void MainWindow::onPestClicked(int slotIndex, int pestIndex) {
 }
 
 void MainWindow::plantSeedInto(int slotIndex) {
-    // Tạm thời mua + gieo thẳng tại đây; khi có Shop/Bag thì hạt sẽ lấy từ Inventory.
-    const auto& catalog = pg::speciesCatalog();
+    // Hat lay tu tui do (mua o Shop): chi liet ke loai dang co
     QStringList items;
-    for (const pg::SpeciesInfo& s : catalog)
-        items << QString("%1 - %2 coins (grows in %3 min)")
-                     .arg(QString::fromStdString(s.displayName))
-                     .arg(s.seedPrice)
-                     .arg(static_cast<int>(s.growMinutes));
+    std::vector<std::string> ids;
+    for (const pg::SpeciesInfo& s : pg::speciesCatalog()) {
+        const int n = m_player.inventory().count("seed_" + s.id);
+        if (n <= 0) continue;
+        items << QString("%1 x%2 (grows in %3 min)")
+                     .arg(QString::fromStdString(s.displayName)).arg(n).arg(static_cast<int>(s.growMinutes));
+        ids.push_back(s.id);
+    }
+    if (items.isEmpty()) {
+        announce("You have no seeds. Buy some in the Shop!");
+        return;
+    }
 
     bool ok = false;
     const QString choice = QInputDialog::getItem(
-        this, "Plant a seed", QString("You have %1 coins. Choose a seed:").arg(m_player.coins()),
-        items, 0, false, &ok);
+        this, "Plant a seed", "Choose a seed from your bag:", items, 0, false, &ok);
     if (!ok) return;
 
-    const pg::SpeciesInfo& sp = catalog[static_cast<std::size_t>(items.indexOf(choice))];
-    if (!m_player.spendCoins(sp.seedPrice)) {
-        announce("Not enough coins for that seed.");
+    const std::string& speciesId = ids[static_cast<std::size_t>(items.indexOf(choice))];
+    if (!m_player.plantSeed(slotIndex, speciesId)) {
+        announce("Could not plant that seed.");
         return;
     }
-    m_player.garden().slot(slotIndex).plantSeed(pg::PlantFactory::create(sp.id));
-    announce(QString("Planted %1.").arg(QString::fromStdString(sp.displayName)));
+    const pg::SpeciesInfo* sp = pg::PlantFactory::find(speciesId);
+    announce(QString("Planted %1.").arg(sp ? QString::fromStdString(sp->displayName) : QString()));
     refresh();
 }
 
