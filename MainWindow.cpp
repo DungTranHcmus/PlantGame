@@ -1,18 +1,28 @@
 #include "MainWindow.h"
+#include <QCloseEvent>
 #include <QComboBox>
+#include <QCursor>
+#include <QDir>
+#include <QFile>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPixmap>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QStackedLayout>
+#include <QStandardPaths>
 #include <QVBoxLayout>
 #include <cmath>
+#include "core/GameManager.h"
 #include "core/PlantFactory.h"
 #include "core/PlantQuery.h"
+#include "core/SaveManager.h"
+#include "ui/AuthOverlay.h"
 #include "ui/GameView.h"
 #include "ui/SlotWidget.h"
 
@@ -22,6 +32,13 @@ constexpr const char* kFertilizerId = "fertilizer";
 constexpr int         kStartFertilizer = 3;   // tạm: khi chưa có Shop thì tặng sẵn vài bao phân
 constexpr const char* kDefaultTip = "Take care of your plants!";
 constexpr int         kSideCardWidth = 240;   // chiều rộng thẻ ở cột trái/phải
+
+// Thư mục dữ liệu người dùng: <AppData>/PlantGame/accounts và /saves
+QString dataDir(const char* sub) {
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/" + sub;
+    QDir().mkpath(dir);
+    return dir;
+}
 
 // Thẻ HUD: khung bo góc + (tuỳ chọn) tiêu đề + vùng nội dung xếp dọc.
 struct Card {
@@ -79,17 +96,14 @@ QString stageName(pg::Stage s) {
 
 } // namespace
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+MainWindow::MainWindow(QWidget* parent)
+    : QMainWindow(parent), m_authManager(m_hasher, dataDir("accounts").toStdString()) {
     setWindowTitle("Plant Game");
     resize(1024, 640);
     setMinimumSize(900, 600);
 
-    // Ván mới (tạm, đến khi có đăng ký/SaveManager): 1 slot, 1 cây củ cải, vài bao phân
-    m_player.garden().slot(0).plantSeed(pg::PlantFactory::create(pg::starterCropId()));
-    m_player.inventory().add(kFertilizerId, kStartFertilizer);
-
     // Bố cục lưới 3x3: góc là thẻ HUD, hàng giữa (cả 3 cột) là 5 ô vườn
-    auto* central = new GameView;
+    auto* central = new GameView;                 // màn hình chơi
     auto* root = new QGridLayout(central);
     root->setContentsMargins(14, 12, 14, 12);
     root->setHorizontalSpacing(12);
@@ -118,10 +132,21 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     root->addWidget(buildIconBar(), 2, 0, Qt::AlignBottom | Qt::AlignLeft);
     root->addWidget(buildActionRow(), 2, 1, Qt::AlignBottom | Qt::AlignHCenter);
     root->addWidget(buildMessageCard(), 2, 2, Qt::AlignBottom | Qt::AlignRight);
-    setCentralWidget(central);
+
+    // Lớp đăng nhập phủ lên màn hình chơi: StackAll = mọi widget cùng kích thước, widget "current" nằm trên cùng
+    m_auth = new ui::AuthOverlay;
+    auto* stage = new QWidget;
+    m_stack = new QStackedLayout(stage);
+    m_stack->setStackingMode(QStackedLayout::StackAll);
+    m_stack->addWidget(central);   // index 0
+    m_stack->addWidget(m_auth);    // index 1
+    m_stack->setCurrentWidget(m_auth);
+    setCentralWidget(stage);
+    connect(m_auth, &ui::AuthOverlay::loginSubmitted,  this, &MainWindow::onLogin);
+    connect(m_auth, &ui::AuthOverlay::signupSubmitted, this, &MainWindow::onSignup);
 
     setStyleSheet(R"(
-        QLabel { font-size: 14px; color: #2e5d46; }
+        GameView QLabel { font-size: 14px; color: #2e5d46; }
         QFrame#card {
             background: rgba(200, 236, 214, 235);
             border: 3px solid #2e5d46; border-radius: 10px;
@@ -320,7 +345,10 @@ QWidget* MainWindow::buildIconBar() {
         b->setObjectName("iconBtn");
         b->setFixedSize(56, 44);
         const QString msg = d.message;
-        connect(b, &QPushButton::clicked, this, [this, msg] { announce(msg); });
+        if (QString(d.text) == "Menu")
+            connect(b, &QPushButton::clicked, this, &MainWindow::doSettingsMenu);
+        else
+            connect(b, &QPushButton::clicked, this, [this, msg] { announce(msg); });
         row->addWidget(b);
     }
     c.body->addLayout(row);
@@ -362,10 +390,141 @@ QWidget* MainWindow::buildMessageCard() {
     return c.frame;
 }
 
+// ============================ Tài khoản / phiên chơi ============================
+
+QString MainWindow::savePath(const QString& userKey) const {
+    return dataDir("saves") + "/" + userKey + ".txt";
+}
+
+void MainWindow::onSignup(const QString& user, const QString& pass, const QString& starterId) {
+    const QString key = user.trimmed().toLower();   // không phân biệt hoa thường (Windows cũng vậy)
+    switch (m_authManager.registerUser(key.toStdString(), pass.toStdString())) {
+        case pg::AuthResult::Ok: break;
+        case pg::AuthResult::UsernameTaken:
+            m_auth->showError("Username already taken.");
+            return;
+        default:
+            m_auth->showError("Username: 3-20 letters, digits or _.\nPassword: at least 6 characters.");
+            return;
+    }
+
+    // Ván mới: 1 slot, cây khởi đầu người chơi đã chọn, vài bao phân (tạm, đến khi có Shop)
+    m_player = pg::Player(user.trimmed().toStdString());
+    std::unique_ptr<pg::Plant> starter = pg::PlantFactory::create(starterId.toStdString());
+    if (!starter) starter = pg::PlantFactory::create(pg::starterCropId());
+    m_player.garden().slot(0).plantSeed(std::move(starter));
+    m_player.inventory().add(kFertilizerId, kStartFertilizer);
+
+    m_userKey = key;
+    m_inGame = true;                                // để saveProgress() chịu ghi file
+    if (!saveProgress()) {
+        m_inGame = false;
+        m_auth->showError("Could not create the save file.");
+        return;
+    }
+    enterGame(key);
+}
+
+void MainWindow::onLogin(const QString& user, const QString& pass) {
+    const QString key = user.trimmed().toLower();
+    switch (m_authManager.login(key.toStdString(), pass.toStdString())) {
+        case pg::AuthResult::Ok: break;
+        case pg::AuthResult::UserNotFound:
+            m_auth->showError("Account not found.");
+            return;
+        case pg::AuthResult::WrongPassword:
+            m_auth->showError("Wrong password.");
+            return;
+        default:
+            m_auth->showError("Invalid username or password.");
+            return;
+    }
+
+    // Đọc vào đối tượng tạm: nếu file hỏng thì không làm hỏng trạng thái hiện tại
+    pg::Player loaded(user.trimmed().toStdString());
+    const QString path = savePath(key);
+    if (QFile::exists(path)) {
+        if (!pg::SaveManager::load(loaded, path.toStdString())) {
+            m_auth->showError("Could not read the save file.");
+            return;
+        }
+    } else {
+        // Có tài khoản nhưng chưa có file lưu: bắt đầu ván mới
+        loaded.garden().slot(0).plantSeed(pg::PlantFactory::create(pg::starterCropId()));
+        loaded.inventory().add(kFertilizerId, kStartFertilizer);
+    }
+    m_player = std::move(loaded);
+    enterGame(key);
+}
+
+void MainWindow::enterGame(const QString& userKey) {
+    m_userKey = userKey;
+    m_inGame = true;
+    m_autosaveTicks = 0;
+    m_clock = pg::Clock();                          // đặt lại mốc tick và tốc độ x1
+    m_speedBox->setCurrentIndex(0);
+
+    // Offline (chậm 50%, tối đa 8 giờ) rồi sự kiện sâu: do GameManager (core) tính
+    pg::GameManager::instance().startSession(m_player, pg::Clock::nowSeconds());
+
+    int pests = 0;
+    for (int i = 0; i < m_player.garden().unlockedCount(); ++i)
+        if (const pg::Plant* p = m_player.garden().slot(i).plant()) pests += static_cast<int>(p->pests().size());
+
+    m_stack->setCurrentIndex(0);                    // hiện màn hình chơi
+    m_auth->hide();
+    selectSlot(0);
+    refresh();
+    announce(pests > 0 ? "Pests attacked while you were away! Tap them to remove."
+                       : "Welcome! Water your plants and harvest when they are ready.");
+}
+
+void MainWindow::logout() {
+    pg::GameManager::instance().endSession(pg::Clock::nowSeconds());
+    saveProgress();
+    m_inGame = false;
+    m_userKey.clear();
+    m_player = pg::Player("Guest");                 // dọn màn hình phía sau lớp đăng nhập
+    selectSlot(0);
+    refresh();
+
+    m_auth->reset();
+    m_auth->show();
+    m_stack->setCurrentWidget(m_auth);
+}
+
+void MainWindow::doSettingsMenu() {
+    if (!m_inGame) return;
+    QMenu menu(this);
+    QAction* out = menu.addAction("Log out");
+    if (menu.exec(QCursor::pos()) == out) logout();
+}
+
+bool MainWindow::saveProgress() {
+    if (!m_inGame) return false;
+    m_player.setLastLogout(pg::Clock::nowSeconds());   // mốc để tính offline lần sau (kể cả khi bị tắt đột ngột)
+    const bool ok = pg::SaveManager::save(m_player, savePath(m_userKey).toStdString());
+    if (!ok) announce("Could not save your progress!");
+    return ok;
+}
+
+void MainWindow::closeEvent(QCloseEvent* e) {
+    if (m_inGame) {
+        pg::GameManager::instance().endSession(pg::Clock::nowSeconds());
+        saveProgress();
+    }
+    e->accept();
+}
+
 // ============================ Vòng lặp & hiển thị ============================
 
 void MainWindow::onTick() {
+    if (!m_inGame) return;                           // chưa đăng nhập: game tạm dừng
     m_player.garden().advanceAll(m_clock.tick());   // online: rate 1.0, offline = false
+    if (++m_autosaveTicks >= 30) {                  // tự lưu mỗi 30 giây
+        m_autosaveTicks = 0;
+        saveProgress();
+    }
     refresh();
 }
 
@@ -382,7 +541,8 @@ void MainWindow::selectSlot(int index) {
 }
 
 void MainWindow::refresh() {
-    // --- thanh trên ---
+    // --- thẻ hồ sơ ---
+    m_nameLabel->setText(QString::fromStdString(m_player.username()));
     const pg::Progress& pr = m_player.progress();
     m_levelLabel->setText(QString("Lv %1").arg(pr.level));
     if (pr.level >= pg::cfg::kMaxLevel) {

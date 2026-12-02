@@ -1,0 +1,121 @@
+#include "SaveManager.h"
+#include <fstream>
+#include <iomanip>
+#include "PlantFactory.h"
+
+namespace pg {
+namespace {
+
+std::string enc(const std::string& s) { return s.empty() ? "-" : s; }   // "-" = rong
+std::string dec(const std::string& s) { return s == "-" ? "" : s; }
+
+} // namespace
+
+bool SaveManager::save(const Player& p, const std::string& path) {
+    std::ofstream f(path, std::ios::trunc);
+    if (!f) return false;
+    f << std::setprecision(17);
+    f << "PLANTGAME_SAVE 1\n";
+    f << "username " << p.username() << "\n";
+    f << "coins " << p.coins() << "\n";
+    f << "level " << p.progress().level << "\n";
+    f << "xp " << p.progress().xp << "\n";
+    f << "unlocked " << p.garden().unlockedCount() << "\n";
+    f << "background " << enc(p.backgroundId()) << "\n";
+    f << "lastLogout " << p.lastLogout() << "\n";
+
+    f << "inventory " << p.inventory().all().size() << "\n";
+    for (const auto& [id, n] : p.inventory().all()) f << id << ' ' << n << "\n";
+
+    f << "slots " << cfg::kMaxSlots << "\n";
+    for (int i = 0; i < cfg::kMaxSlots; ++i) {
+        const GardenSlot& s = p.garden().slot(i);
+        f << "slot " << enc(s.potSkinId()) << ' ' << enc(s.decorId()) << ' ' << (s.empty() ? 0 : 1) << "\n";
+        if (s.empty()) continue;
+        const PlantState st = s.plant()->state();
+        f << st.speciesId << ' ' << st.water << ' ' << st.nutrient << ' ' << st.health << ' '
+          << st.growthProgress << ' ' << static_cast<int>(st.stage) << ' '
+          << st.minutesSinceFertilized << ' ' << st.minutesSincePestSpawn << ' '
+          << st.auxTimer << ' ' << (st.auxFlag ? 1 : 0) << ' ' << st.recentFertilizeAges.size();
+        for (double a : st.recentFertilizeAges) f << ' ' << a;
+        f << ' ' << st.pests.size();
+        for (const Pest& pe : st.pests) f << ' ' << pe.x << ' ' << pe.y;
+        f << "\n";
+    }
+    return f.good();
+}
+
+bool SaveManager::load(Player& p, const std::string& path) {
+    std::ifstream f(path);
+    if (!f) return false;
+
+    std::string tag;
+    int version = 0;
+    if (!(f >> tag >> version) || tag != "PLANTGAME_SAVE" || version != 1) return false;
+
+    auto expect = [&f](const char* key) { std::string k; return static_cast<bool>(f >> k) && k == key; };
+
+    std::string username, background;
+    int coins = 0, level = 1, xp = 0, unlocked = 1;
+    Timestamp lastLogout = 0;
+    if (!(expect("username")   && (f >> username))   || !(expect("coins")  && (f >> coins))  ||
+        !(expect("level")      && (f >> level))      || !(expect("xp")     && (f >> xp))     ||
+        !(expect("unlocked")   && (f >> unlocked))   || !(expect("background") && (f >> background)) ||
+        !(expect("lastLogout") && (f >> lastLogout))) return false;
+    if (unlocked < 1 || unlocked > cfg::kMaxSlots) return false;
+
+    std::size_t invCount = 0;
+    if (!(expect("inventory") && (f >> invCount))) return false;
+    std::vector<std::pair<std::string, int>> inv(invCount);
+    for (auto& [id, n] : inv) if (!(f >> id >> n)) return false;
+
+    int slotCount = 0;
+    if (!(expect("slots") && (f >> slotCount)) || slotCount != cfg::kMaxSlots) return false;
+
+    struct SlotData { std::string pot, decor; bool hasPlant = false; PlantState st; };
+    std::vector<SlotData> slots(slotCount);
+    for (SlotData& sd : slots) {
+        int has = 0;
+        if (!expect("slot") || !(f >> sd.pot >> sd.decor >> has)) return false;
+        sd.hasPlant = has != 0;
+        if (!sd.hasPlant) continue;
+        int stage = 0, flag = 0;
+        std::size_t nAges = 0, nPests = 0;
+        PlantState& st = sd.st;
+        if (!(f >> st.speciesId >> st.water >> st.nutrient >> st.health >> st.growthProgress >> stage
+                >> st.minutesSinceFertilized >> st.minutesSincePestSpawn >> st.auxTimer >> flag >> nAges))
+            return false;
+        st.stage = static_cast<Stage>(stage);
+        st.auxFlag = flag != 0;
+        st.recentFertilizeAges.resize(nAges);
+        for (double& a : st.recentFertilizeAges) if (!(f >> a)) return false;
+        if (!(f >> nPests)) return false;
+        st.pests.resize(nPests);
+        for (Pest& pe : st.pests) if (!(f >> pe.x >> pe.y)) return false;
+    }
+
+    // Moi thu doc duoc -> moi ap dung vao Player (khong de Player o trang thai nua voi)
+    p.setUsername(username);
+    p.setCoins(coins);
+    p.progress().level = level;
+    p.progress().xp = xp;
+    p.setBackground(dec(background));
+    p.setLastLogout(lastLogout);
+    p.inventory().clear();
+    for (const auto& [id, n] : inv) p.inventory().add(id, n);
+    p.garden().setUnlockedCount(unlocked);
+    for (int i = 0; i < slotCount; ++i) {
+        GardenSlot& s = p.garden().slot(i);
+        s.clear();
+        s.setPotSkin(dec(slots[i].pot));
+        s.setDecor(dec(slots[i].decor));
+        if (slots[i].hasPlant) {
+            std::unique_ptr<Plant> plant = PlantFactory::fromState(slots[i].st);
+            if (!plant) return false;
+            s.plantSeed(std::move(plant));
+        }
+    }
+    return true;
+}
+
+} // namespace pg

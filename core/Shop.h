@@ -8,7 +8,7 @@ namespace pg {
 
 class Player;
 
-enum class BuyResult { Ok, NotFound, NotEnoughCoins, LevelTooLow };
+enum class BuyResult { Ok, NotFound, NotEnoughCoins, LevelTooLow, AlreadyOwned };
 
 class Shop {
 public:

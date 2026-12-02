@@ -11,6 +11,7 @@ public:
     int  count(const std::string& itemId) const;
     bool has(const std::string& itemId) const { return count(itemId) > 0; }
     const std::map<std::string, int>& all() const { return items_; }
+    void clear() { items_.clear(); }
 
 private:
     std::map<std::string, int> items_;

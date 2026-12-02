@@ -3,14 +3,18 @@
 #include <QTimer>
 #include <array>
 #include <vector>
+#include "core/AuthManager.h"
 #include "core/Clock.h"
 #include "core/Player.h"
+#include "ui/QtPasswordHasher.h"
 
 class QComboBox;
 class QLabel;
 class QProgressBar;
 class QPushButton;
+class QStackedLayout;
 class SlotWidget;
+namespace ui { class AuthOverlay; }
 
 // Màn hình chính kiểu HUD: các thẻ nhỏ đặt ở 4 góc, 5 ô vườn ở giữa, nút hành động ở dưới.
 // MainWindow chỉ nối UI với core/ (Player, Garden, Plant); không chứa luật chơi.
@@ -19,7 +23,19 @@ class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(QWidget* parent = nullptr);
 
+protected:
+    void closeEvent(QCloseEvent* e) override;
+
 private:
+    // tài khoản / phiên chơi
+    void onLogin(const QString& user, const QString& pass);
+    void onSignup(const QString& user, const QString& pass, const QString& starterId);
+    void enterGame(const QString& userKey);
+    void logout();
+    void doSettingsMenu();
+    bool saveProgress();
+    QString savePath(const QString& userKey) const;
+
     // dựng UI
     QWidget* buildProfileCard();                 // trên trái: avatar, tên, level, XP
     QWidget* buildCoinCard();                    // trên trái: coins
@@ -53,6 +69,15 @@ private:
     pg::Clock  m_clock;
     QTimer     m_timer;
     int        m_selected = 0;
+
+    // đăng nhập (m_hasher phải khai báo TRƯỚC m_authManager: AuthManager giữ tham chiếu tới nó)
+    QtPasswordHasher m_hasher;
+    pg::AuthManager  m_authManager;
+    ui::AuthOverlay* m_auth = nullptr;
+    QStackedLayout*  m_stack = nullptr;
+    bool             m_inGame = false;
+    QString          m_userKey;            // tên đăng nhập viết thường, dùng làm tên file
+    int              m_autosaveTicks = 0;
 
     // thanh trên
     QLabel*       m_nameLabel = nullptr;

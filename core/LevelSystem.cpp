@@ -3,12 +3,13 @@
 namespace pg {
 
 std::string LevelSystem::itemForLevel(int level) {
-    return (level > 0 && level % 5 == 0) ? "fertilizer" : "";   // moi 5 level tang 1 vat pham
+    if (level % 5 != 0) return "";
+    return level % 10 == 0 ? "seed_pumpkin" : "fertilizer";
 }
 
 std::vector<LevelReward> LevelSystem::addXp(Progress& p, int xp) {
     std::vector<LevelReward> rewards;
-    if (p.level >= cfg::kMaxLevel) return rewards;
+    if (xp <= 0 || p.level >= cfg::kMaxLevel) return rewards;
     p.xp += xp;
     while (p.level < cfg::kMaxLevel && p.xp >= xpForNext(p.level)) {
         p.xp -= xpForNext(p.level);
