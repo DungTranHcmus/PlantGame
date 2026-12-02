@@ -13,11 +13,13 @@ class QLabel;
 class QProgressBar;
 class QPushButton;
 class QStackedLayout;
-class SlotWidget;
 class GameView;
-namespace ui { class AuthOverlay; class ShopOverlay; class BagOverlay; }
+namespace ui { class AuthOverlay; class ShopOverlay; class BagOverlay; class SlotSelectScreen; class TransitionOverlay; }
 
-// Màn hình chính kiểu HUD: các thẻ nhỏ đặt ở 4 góc, 5 ô vườn ở giữa, nút hành động ở dưới.
+// 3 cảnh, nối nhau bằng hiệu ứng màn đen quét trái -> phải:
+//   Đăng nhập (ảnh 1)  ->  Chọn slot: 5 chậu trên kệ (ảnh 3)  ->  Màn chơi 1 chậu (ảnh 2)
+// Màn chơi kiểu HUD: các thẻ nhỏ ở các góc, cây trong chậu ở giữa, nút hành động ở dưới;
+// Shop và Bag là lớp phủ nằm trên màn chơi.
 // MainWindow chỉ nối UI với core/ (Player, Garden, Plant); không chứa luật chơi.
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -51,7 +53,6 @@ private:
     QWidget* buildHealthCard();                  // trên giữa: Health của cây đang chọn
     QWidget* buildStatsCard();                   // trên phải: tên cây + Water/Nutrient/Growth
     QWidget* buildToolsCard();                   // trên phải: Shovel + tốc độ demo
-    QWidget* buildSlotRow(QWidget* parent);      // giữa: 5 ô vườn
     QWidget* buildIconBar();                     // dưới trái: Shop/Bag/Decor/Settings
     QWidget* buildActionRow();                   // dưới giữa: Water/Fertilize/Harvest
     QWidget* buildMessageCard();                 // dưới phải: thông báo (thay cho status bar)
@@ -63,7 +64,9 @@ private:
     void selectSlot(int index);
 
     // tương tác
-    void onSlotClicked(int index);
+    void onSlotClicked(int index);               // bấm 1 chậu ở màn chọn slot
+    void goToPlay(int slot);                     // chuyển cảnh: chọn slot -> màn chơi
+    void goToSlotSelect();                       // chuyển cảnh: màn chơi -> chọn slot
     void onPestClicked(int slotIndex, int pestIndex);
     void plantSeedInto(int slotIndex);
     void unlockNextSlot();
@@ -73,7 +76,7 @@ private:
     void doShovel();
     void announce(const QString& text, const std::vector<pg::LevelReward>& rewards = {});
 
-    // dữ liệu (khai báo TRƯỚC widget: SlotWidget giữ con trỏ tới garden)
+    // dữ liệu (khai báo TRƯỚC widget: SlotSelectScreen giữ con trỏ tới garden)
     pg::Player m_player{"Player"};
     pg::Clock  m_clock;
     QTimer     m_timer;
@@ -86,7 +89,11 @@ private:
     ui::ShopOverlay* m_shop = nullptr;
     ui::BagOverlay*  m_bag = nullptr;
     GameView*        m_view = nullptr;
-    QStackedLayout*  m_stack = nullptr;
+    QStackedLayout*  m_stack = nullptr;       // các cảnh: login / chọn slot / màn chơi (mỗi lúc hiện 1 cảnh)
+    QStackedLayout*  m_playStack = nullptr;   // trong màn chơi: HUD + Shop + Bag chồng lên nhau
+    enum Scene { kSceneLogin = 0, kSceneSlots = 1, kScenePlay = 2 };   // thứ tự trong m_stack
+    ui::SlotSelectScreen* m_slotScreen = nullptr;
+    ui::TransitionOverlay* m_transition = nullptr;
     bool             m_inGame = false;
     QString          m_userKey;            // tên đăng nhập viết thường, dùng làm tên file
     int              m_autosaveTicks = 0;
@@ -97,9 +104,6 @@ private:
     QProgressBar* m_xpBar = nullptr;
     QLabel*       m_coinLabel = nullptr;
     QComboBox*    m_speedBox = nullptr;
-
-    // vườn
-    std::array<SlotWidget*, pg::cfg::kMaxSlots> m_slotWidgets{};
 
     // bảng chỉ số
     QLabel*       m_plantTitle = nullptr;

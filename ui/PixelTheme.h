@@ -53,6 +53,10 @@ void drawSegmentBar(QPainter& p, const QRect& r, double fraction, const QColor& 
 // Cat anh ve dang xam nau cho cay heo
 QPixmap witheredCopy(const QPixmap& src);
 
+// Nhan nho (chip) co khung pixel, nam NGAY TREN diem bottomCenter; tu dich vao trong `bounds` neu bi tran.
+void drawChip(QPainter& p, const QPoint& bottomCenter, const QString& text, const QRect& bounds,
+              const QColor& fill = kPanelFill, const QColor& textColor = kText);
+
 constexpr int kHeaderHeight = 34;
 constexpr int kBottomShade  = 4;   // do day mep toi duoi panel
 

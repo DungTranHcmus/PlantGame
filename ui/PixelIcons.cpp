@@ -215,6 +215,20 @@ const IconDef kIcons[] = {
         "..kNNNNNNk..",
         "..kkkkkkkk.."
     }},
+    {"lock", {
+        "....kkkk....",
+        "...ks..sk...",
+        "...ks..sk...",
+        "...ks..sk...",
+        ".kkkkkkkkkk.",
+        ".kyyyyyyyyk.",
+        ".kyyyyyyyyk.",
+        ".kyyykkyyyk.",
+        ".kyyykkyyyk.",
+        ".kyyyyyyyyk.",
+        ".kkkkkkkkkk.",
+        "............"
+    }},
 };
 
 unsigned colorOf(char c) {

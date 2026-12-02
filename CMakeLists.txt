@@ -22,6 +22,9 @@ add_executable(PlantGame
     MainWindow.h MainWindow.cpp
     # --- giao dien cua ban ---
     ui/GameView.h ui/GameView.cpp
+    ui/CoverBackground.h
+    ui/SlotSelectScreen.h ui/SlotSelectScreen.cpp
+    ui/TransitionOverlay.h ui/TransitionOverlay.cpp
     ui/SlotWidget.h ui/SlotWidget.cpp
     ui/QtPasswordHasher.h
     # --- giao dien pixel-art (nguoi khac lam) ---

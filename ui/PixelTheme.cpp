@@ -2,6 +2,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFontDatabase>
+#include <QFontMetrics>
 #include <QImage>
 #include <QPainter>
 
@@ -127,6 +128,22 @@ QPixmap witheredCopy(const QPixmap& src) {
         }
     }
     return QPixmap::fromImage(img);
+}
+
+void drawChip(QPainter& p, const QPoint& bottomCenter, const QString& text, const QRect& bounds,
+              const QColor& fill, const QColor& textColor) {
+    p.save();
+    p.setFont(font(13, true));
+    const int w = QFontMetrics(p.font()).horizontalAdvance(text) + 30;
+    constexpr int h = 32;
+    QRect r(bottomCenter.x() - w / 2, bottomCenter.y() - h, w, h);
+    // giu chip nam trong vung cho phep
+    r.moveLeft(qBound(bounds.left() + 4, r.left(), qMax(bounds.left() + 4, bounds.right() - w - 4)));
+    if (r.top() < bounds.top() + 4) r.moveTop(bounds.top() + 4);
+    const QRect in = drawPanel(p, r, fill);
+    p.setPen(textColor);
+    p.drawText(in, Qt::AlignCenter, text);
+    p.restore();
 }
 
 } // namespace ui::theme

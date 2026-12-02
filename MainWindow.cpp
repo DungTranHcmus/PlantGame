@@ -26,7 +26,8 @@
 #include "ui/BagOverlay.h"
 #include "ui/GameView.h"
 #include "ui/ShopOverlay.h"
-#include "ui/SlotWidget.h"
+#include "ui/SlotSelectScreen.h"
+#include "ui/TransitionOverlay.h"
 
 namespace {
 
@@ -104,9 +105,10 @@ MainWindow::MainWindow(QWidget* parent)
     resize(1024, 640);
     setMinimumSize(900, 600);
 
-    // Bố cục lưới 3x3: góc là thẻ HUD, hàng giữa (cả 3 cột) là 5 ô vườn
-    m_view = new GameView;
-    auto* central = m_view;                 // màn hình chơi
+    // Màn chơi (ảnh 2): lưới 3x3, góc là thẻ HUD, giữa để trống cho cây trong chậu (GameView tự vẽ)
+    m_view = new GameView(QStringLiteral(":/assets/ui/bg_play.png"));
+    m_view->enablePot(QPointF(0.5, 398.0 / 768.0), 288.0 / 1376.0);   // toạ độ chậu trên ảnh 1376x768
+    auto* central = m_view;
     auto* root = new QGridLayout(central);
     root->setContentsMargins(14, 12, 14, 12);
     root->setHorizontalSpacing(12);
@@ -130,29 +132,58 @@ MainWindow::MainWindow(QWidget* parent)
     topRight->addStretch(1);
     root->addLayout(topRight, 0, 2, Qt::AlignTop);
 
-    root->addWidget(buildSlotRow(central), 1, 0, 1, 3);
-
     root->addWidget(buildIconBar(), 2, 0, Qt::AlignBottom | Qt::AlignLeft);
     root->addWidget(buildActionRow(), 2, 1, Qt::AlignBottom | Qt::AlignHCenter);
     root->addWidget(buildMessageCard(), 2, 2, Qt::AlignBottom | Qt::AlignRight);
 
-    // Lớp đăng nhập phủ lên màn hình chơi: StackAll = mọi widget cùng kích thước, widget "current" nằm trên cùng
+    // Cảnh 1 - đăng nhập: ảnh nền 1 + lớp Welcome phủ lên (StackAll: widget "current" nằm trên cùng)
+    auto* loginScene = new QWidget;
+    auto* loginLayout = new QStackedLayout(loginScene);
+    loginLayout->setStackingMode(QStackedLayout::StackAll);
     m_auth = new ui::AuthOverlay;
-    auto* stage = new QWidget;
-    m_stack = new QStackedLayout(stage);
-    m_stack->setStackingMode(QStackedLayout::StackAll);
-    m_stack->addWidget(central);   // index 0
-    m_stack->addWidget(m_auth);    // index 1
-    m_shop = new ui::ShopOverlay(m_player, pg::GameManager::instance().shop());
-    m_stack->addWidget(m_shop);    // index 2 (an cho den khi bam Shop)
-    m_shop->hide();
-    m_bag = new ui::BagOverlay(m_player, pg::GameManager::instance().shop());
-    m_stack->addWidget(m_bag);     // index 3 (an cho den khi bam Bag)
-    m_bag->hide();
-    m_stack->setCurrentWidget(m_auth);
-    setCentralWidget(stage);
+    loginLayout->addWidget(new GameView);          // mặc định = assets/ui/background.png
+    loginLayout->addWidget(m_auth);
+    loginLayout->setCurrentWidget(m_auth);
     connect(m_auth, &ui::AuthOverlay::loginSubmitted,  this, &MainWindow::onLogin);
     connect(m_auth, &ui::AuthOverlay::signupSubmitted, this, &MainWindow::onSignup);
+
+    // Cảnh 2 - chọn slot: 5 chậu trên kệ (ảnh 3)
+    m_slotScreen = new ui::SlotSelectScreen(&m_player.garden());
+    connect(m_slotScreen, &ui::SlotSelectScreen::slotClicked,      this, &MainWindow::onSlotClicked);
+    connect(m_slotScreen, &ui::SlotSelectScreen::logoutRequested,  this, &MainWindow::logout);
+
+    // Cảnh 3 - màn chơi: HUD + Shop + Bag chồng lên nhau (Shop/Bag ẩn cho đến khi bấm nút)
+    auto* playScene = new QWidget;
+    m_playStack = new QStackedLayout(playScene);
+    m_playStack->setStackingMode(QStackedLayout::StackAll);
+    m_playStack->addWidget(central);                // index 0
+    m_shop = new ui::ShopOverlay(m_player, pg::GameManager::instance().shop());
+    m_playStack->addWidget(m_shop);
+    m_shop->hide();
+    m_bag = new ui::BagOverlay(m_player, pg::GameManager::instance().shop());
+    m_playStack->addWidget(m_bag);
+    m_bag->hide();
+    m_playStack->setCurrentIndex(0);
+
+    // Bấm sâu / chậu trống / cây chín ngay trên ảnh
+    connect(m_view, &GameView::pestClicked, this, [this](int i) { onPestClicked(m_selected, i); });
+    connect(m_view, &GameView::emptyPotClicked, this, [this] {
+        if (m_selected < m_player.garden().unlockedCount()) plantSeedInto(m_selected);
+    });
+    connect(m_view, &GameView::plantClicked, this, [this] {
+        const pg::Plant* p = selectedPlant();
+        if (p && pg::readyToHarvest(*p)) doHarvest();
+    });
+
+    // Mỗi lúc chỉ hiện 1 cảnh (StackOne); màn đen chuyển cảnh nằm trên cùng
+    auto* stage = new QWidget;
+    m_stack = new QStackedLayout(stage);
+    m_stack->addWidget(loginScene);     // kSceneLogin
+    m_stack->addWidget(m_slotScreen);   // kSceneSlots
+    m_stack->addWidget(playScene);      // kScenePlay
+    m_stack->setCurrentIndex(kSceneLogin);
+    m_transition = new ui::TransitionOverlay(stage);
+    setCentralWidget(stage);
 
     connect(m_shop, &ui::ShopOverlay::closeRequested, this, &MainWindow::closeShop);
     connect(m_shop, &ui::ShopOverlay::purchased,      this, &MainWindow::refresh);
@@ -333,21 +364,6 @@ QWidget* MainWindow::buildToolsCard() {
     return c.frame;
 }
 
-QWidget* MainWindow::buildSlotRow(QWidget* parent) {
-    auto* holder = new QWidget(parent);
-    auto* row = new QHBoxLayout(holder);
-    row->setContentsMargins(0, 0, 0, 0);
-    row->setSpacing(12);
-    for (int i = 0; i < pg::cfg::kMaxSlots; ++i) {
-        auto* w = new SlotWidget(&m_player.garden(), i, holder);
-        connect(w, &SlotWidget::clicked, this, &MainWindow::onSlotClicked);
-        connect(w, &SlotWidget::pestClicked, this, &MainWindow::onPestClicked);
-        m_slotWidgets[i] = w;
-        row->addWidget(w, 1);
-    }
-    return holder;
-}
-
 QWidget* MainWindow::buildIconBar() {
     Card c = makeCard();
     auto* row = new QHBoxLayout;
@@ -355,6 +371,7 @@ QWidget* MainWindow::buildIconBar() {
 
     struct IconDef { const char* text; const char* message; };
     const IconDef defs[] = {
+        {"Slots", ""},                         // quay lại màn chọn chậu
         {"Shop",  "Shop is coming soon."},
         {"Bag",   "Bag is coming soon."},
         {"Decor", "Decorate is coming soon."},
@@ -367,6 +384,8 @@ QWidget* MainWindow::buildIconBar() {
         const QString msg = d.message;
         if (QString(d.text) == "Menu")
             connect(b, &QPushButton::clicked, this, &MainWindow::doSettingsMenu);
+        else if (QString(d.text) == "Slots")
+            connect(b, &QPushButton::clicked, this, &MainWindow::goToSlotSelect);
         else if (QString(d.text) == "Shop")
             connect(b, &QPushButton::clicked, this, &MainWindow::openShop);
         else if (QString(d.text) == "Bag")
@@ -397,7 +416,7 @@ QWidget* MainWindow::buildActionRow() {
     connect(m_harvestBtn, &QPushButton::clicked, this, &MainWindow::doHarvest);
 
     for (QPushButton* b : {m_waterBtn, m_fertilizeBtn, m_harvestBtn}) {
-        b->setFixedSize(124, 64);
+        b->setFixedSize(124, 56);       // thấp hơn một chút để không che đáy chậu trên ảnh nền
         row->addWidget(b);
     }
     return holder;
@@ -495,43 +514,52 @@ void MainWindow::enterGame(const QString& userKey) {
     for (int i = 0; i < m_player.garden().unlockedCount(); ++i)
         if (const pg::Plant* p = m_player.garden().slot(i).plant()) pests += static_cast<int>(p->pests().size());
 
-    m_stack->setCurrentIndex(0);                    // hiện màn hình chơi
-    m_auth->hide();
     selectSlot(0);
     applyBackground();
-    refresh();
     announce(pests > 0 ? "Pests attacked while you were away! Tap them to remove."
                        : "Welcome! Water your plants and harvest when they are ready.");
+
+    // Màn đen quét trái -> phải, rồi sang cảnh chọn slot (ảnh 3)
+    m_transition->play([this] {
+        m_auth->hide();
+        m_playStack->setCurrentIndex(0);
+        m_stack->setCurrentIndex(kSceneSlots);
+        m_slotScreen->update();
+    });
 }
 
 void MainWindow::logout() {
+    if (m_transition->isRunning()) return;
     pg::GameManager::instance().endSession(pg::Clock::nowSeconds());
     saveProgress();
-    m_inGame = false;
+    m_inGame = false;                               // dừng tick + autosave ngay
     m_userKey.clear();
-    m_player = pg::Player("Guest");                 // dọn màn hình phía sau lớp đăng nhập
-    m_shop->hide();
-    m_bag->hide();
-    selectSlot(0);
-    applyBackground();
-    refresh();
 
-    m_auth->reset();
-    m_auth->show();
-    m_stack->setCurrentWidget(m_auth);
+    // Màn đen che kín rồi mới dọn dữ liệu và quay về cảnh đăng nhập
+    m_transition->play([this] {
+        m_player = pg::Player("Guest");
+        m_shop->hide();
+        m_bag->hide();
+        m_playStack->setCurrentIndex(0);
+        selectSlot(0);
+        applyBackground();
+        m_auth->reset();
+        m_auth->show();
+        m_stack->setCurrentIndex(kSceneLogin);
+    });
 }
 
 void MainWindow::openShop() {
     if (!m_inGame) return;
     m_shop->open(m_selected);
     m_shop->show();
-    m_stack->setCurrentWidget(m_shop);              // nam tren man hinh choi (StackAll)
+    m_playStack->setCurrentWidget(m_shop);          // nam tren man hinh choi (StackAll)
     m_shop->setFocus();                             // de phim Esc dong duoc Shop
 }
 
 void MainWindow::closeShop() {
     m_shop->hide();
-    m_stack->setCurrentIndex(0);
+    m_playStack->setCurrentIndex(0);
     refresh();
 }
 
@@ -539,13 +567,13 @@ void MainWindow::openBag() {
     if (!m_inGame) return;
     m_bag->open(m_selected);
     m_bag->show();
-    m_stack->setCurrentWidget(m_bag);
+    m_playStack->setCurrentWidget(m_bag);
     m_bag->setFocus();
 }
 
 void MainWindow::closeBag() {
     m_bag->hide();
-    m_stack->setCurrentIndex(0);
+    m_playStack->setCurrentIndex(0);
     refresh();
 }
 
@@ -618,8 +646,6 @@ pg::Plant* MainWindow::selectedPlant() const {
 
 void MainWindow::selectSlot(int index) {
     m_selected = index;
-    for (int i = 0; i < static_cast<int>(m_slotWidgets.size()); ++i)
-        m_slotWidgets[i]->setSelected(i == index);
     refresh();
 }
 
@@ -639,7 +665,8 @@ void MainWindow::refresh() {
     }
     m_coinLabel->setText(QString("Coins: %1").arg(m_player.coins()));
 
-    for (SlotWidget* w : m_slotWidgets) w->update();
+    if (m_view)       m_view->setPlant(selectedPlant());       // vẽ cây trong chậu
+    if (m_slotScreen) m_slotScreen->update();                  // nhãn Ready!/Withered trên kệ
 
     // --- bảng chỉ số + nút ---
     const pg::Plant* p = selectedPlant();
@@ -648,7 +675,7 @@ void MainWindow::refresh() {
     if (!p) {
         const bool unlocked = m_selected < m_player.garden().unlockedCount();
         m_plantTitle->setText(unlocked ? "Empty slot" : "Locked slot");
-        m_plantInfo->setText(unlocked ? "Click the slot to plant a seed." : "Unlock it to use it.");
+        m_plantInfo->setText(unlocked ? "Click the pot to plant a seed." : "Unlock it to use it.");
         for (QProgressBar* b : {m_waterBar, m_nutrientBar, m_healthBar, m_growthBar}) b->setValue(0);
     } else {
         m_plantTitle->setText(QString::fromStdString(p->species().displayName));
@@ -677,14 +704,24 @@ void MainWindow::refresh() {
 
 void MainWindow::onSlotClicked(int index) {
     const int unlocked = m_player.garden().unlockedCount();
-    if (index < unlocked) {
-        selectSlot(index);
-        if (m_player.garden().slot(index).empty()) plantSeedInto(index);
-    } else if (index == unlocked) {
-        unlockNextSlot();
-    } else {
-        announce("Unlock the previous slot first.");
-    }
+    if (index < unlocked)       goToPlay(index);        // chậu đã mở: màn đen -> màn chơi
+    else if (index == unlocked) unlockNextSlot();       // chậu kế tiếp: hỏi mở khóa
+    // chậu khóa xa hơn: nhãn "Locked" đã báo khi rê chuột
+}
+
+void MainWindow::goToPlay(int slot) {
+    m_transition->play([this, slot] {
+        selectSlot(slot);
+        m_stack->setCurrentIndex(kScenePlay);
+    });
+}
+
+void MainWindow::goToSlotSelect() {
+    if (!m_inGame) return;
+    m_transition->play([this] {
+        m_stack->setCurrentIndex(kSceneSlots);
+        m_slotScreen->update();
+    });
 }
 
 void MainWindow::onPestClicked(int slotIndex, int pestIndex) {
@@ -732,7 +769,7 @@ void MainWindow::unlockNextSlot() {
         != QMessageBox::Yes)
         return;
     if (!m_player.buyNextSlot()) {
-        announce("Not enough coins to unlock a slot.");
+        QMessageBox::information(this, "Unlock slot", "Not enough coins to unlock a slot.");   // đang ở màn chọn slot, không có thẻ thông báo
         return;
     }
     announce("New slot unlocked!");
