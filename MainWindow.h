@@ -43,6 +43,7 @@ private:
     void equipPot(const QString& potId);          // dung chung cho Shop va Bag
     void equipBackground(const QString& bgId);
     void plantFromBag(const QString& speciesId);
+    void applyPotSkin();                         // ve skin chau cua o dang chon
     void applyBackground();                      // ap dung nen dang trang bi (neu co anh)
     bool saveProgress();
     QString savePath(const QString& userKey) const;

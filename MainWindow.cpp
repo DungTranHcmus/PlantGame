@@ -24,7 +24,9 @@
 #include "core/SaveManager.h"
 #include "ui/AuthOverlay.h"
 #include "ui/BagOverlay.h"
+#include <algorithm>
 #include "ui/GameView.h"
+#include "ui/PotSkins.h"
 #include "ui/ShopOverlay.h"
 #include "ui/SlotSelectScreen.h"
 #include "ui/TransitionOverlay.h"
@@ -108,6 +110,7 @@ MainWindow::MainWindow(QWidget* parent)
     // Màn chơi (ảnh 2): lưới 3x3, góc là thẻ HUD, giữa để trống cho cây trong chậu (GameView tự vẽ)
     m_view = new GameView(QStringLiteral(":/assets/ui/bg_play.png"));
     m_view->enablePot(QPointF(0.5, 398.0 / 768.0), 288.0 / 1376.0);   // toạ độ chậu trên ảnh 1376x768
+    m_view->setCleanBackground(QStringLiteral(":/assets/ui/bg_play_nopot.png"));   // nền không chậu, để vẽ skin
     auto* central = m_view;
     auto* root = new QGridLayout(central);
     root->setContentsMargins(14, 12, 14, 12);
@@ -596,6 +599,17 @@ void MainWindow::plantFromBag(const QString& speciesId) {
     refresh();
 }
 
+void MainWindow::applyPotSkin() {
+    if (!m_view) return;
+    std::string asset = ui::kDefaultPotAsset;                       // pot_default = Basic pot
+    const int slot = std::clamp(m_selected, 0, pg::cfg::kMaxSlots - 1);
+    const std::string& id = m_player.garden().slot(slot).potSkinId();
+    const pg::Item* it = pg::GameManager::instance().shop().find(id);
+    if (it && it->type() == pg::ItemType::PotSkin)
+        asset = static_cast<const pg::PotSkin*>(it)->assetPath();
+    m_view->setPotSkin(QString(":/") + QString::fromStdString(asset), ui::potRimRow(asset));
+}
+
 void MainWindow::applyBackground() {
     QString path;                                   // rong = anh mac dinh
     const pg::Item* it = pg::GameManager::instance().shop().find(m_player.backgroundId());
@@ -665,6 +679,7 @@ void MainWindow::refresh() {
     }
     m_coinLabel->setText(QString("Coins: %1").arg(m_player.coins()));
 
+    applyPotSkin();                                            // chậu theo skin đang trang bị
     if (m_view)       m_view->setPlant(selectedPlant());       // vẽ cây trong chậu
     if (m_slotScreen) m_slotScreen->update();                  // nhãn Ready!/Withered trên kệ
 

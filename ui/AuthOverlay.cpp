@@ -46,13 +46,37 @@ QLabel* errorLabel() {
     return l;
 }
 
-// Trang chung: nhan nho + tieu de, tra ve layout de them noi dung
-QVBoxLayout* pageSkeleton(QWidget* page, const QString& title) {
+// Nhan chu nghieng (dong credit)
+QLabel* italicLabel(const QString& text, int px, const QColor& color) {
+    auto* l = label(text, px, color);
+    QFont f = l->font();
+    f.setItalic(true);
+    l->setFont(f);
+    return l;
+}
+
+// Logo (anh mem, khong phai pixel-art nen scale muot)
+QLabel* logoLabel(int width) {
+    auto* l = new QLabel;
+    l->setAlignment(Qt::AlignCenter);
+    l->setStyleSheet(QStringLiteral("background:transparent;"));
+    const QPixmap pm(QStringLiteral(":/assets/ui/logo.png"));
+    if (!pm.isNull()) l->setPixmap(pm.scaledToWidth(width, Qt::SmoothTransformation));
+    return l;
+}
+
+// Trang chung: ten game + tieu de, tra ve layout de them noi dung.
+// showCredit: them dong "A project of group 8" (chi o trang Welcome)
+QVBoxLayout* pageSkeleton(QWidget* page, const QString& title, bool showCredit = false) {
     auto* v = new QVBoxLayout(page);
     v->setContentsMargins(6, 4, 6, 4);
     v->setSpacing(10);
-    v->addWidget(label(QStringLiteral("PLANT HOME"), 10, kText.lighter(150)));
-    v->addWidget(label(title, 24, kText));
+    v->addWidget(label(QStringLiteral("Virtual Garden Simulator"), 15, kOutline));
+    if (showCredit) {
+        v->addWidget(italicLabel(QStringLiteral("A project of group 8"), 11, kHeaderGreen.darker(110)));
+        v->addSpacing(4);
+    }
+    v->addWidget(label(title, showCredit ? 28 : 24, kText));
     return v;
 }
 
@@ -94,8 +118,11 @@ void AuthOverlay::paintEvent(QPaintEvent*) {
 
 QWidget* AuthOverlay::buildWelcomePage() {
     auto* page = new QWidget;
-    auto* v = pageSkeleton(page, QStringLiteral("Welcome!"));
-    v->addWidget(label(QStringLiteral("Log in or create an account to continue."), 14, kText));
+    auto* v = pageSkeleton(page, QStringLiteral("Welcome!"), true);
+    v->addSpacing(4);
+    v->addWidget(logoLabel(300));
+    v->addSpacing(14);   // dong huong dan nam duoi logo, cach ra mot chut
+    v->addWidget(label(QStringLiteral("Log in or create an account to continue."), 13, kText.lighter(130)));
     v->addSpacing(6);
 
     auto* login = new PixelButton(QStringLiteral("Log in"), PixelButton::Style::Primary);

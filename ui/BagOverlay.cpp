@@ -1,6 +1,7 @@
 #include "BagOverlay.h"
 #include "PixelTheme.h"
 #include "PixelWidgets.h"
+#include "PotSkins.h"
 #include "core/PlantFactory.h"
 #include "core/Player.h"
 #include "core/Shop.h"
@@ -221,7 +222,7 @@ void BagOverlay::rebuild(bool keepScroll) {
     // --- gom do dang co ---
     std::vector<Entry> entries;
     if (type == pg::ItemType::PotSkin)
-        entries.push_back({"pot_default", QStringLiteral("Default pot"), type, "", nullptr});
+        entries.push_back({"pot_default", QStringLiteral("Basic pot"), type, kDefaultPotAsset, nullptr});
     if (type == pg::ItemType::Background)
         entries.push_back({"bg_default", QStringLiteral("Default background"), type, "", nullptr});
     for (const pg::Item* it : m_shop.list(type)) {

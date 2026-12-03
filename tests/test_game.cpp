@@ -73,11 +73,11 @@ int main() {
         CHECK(p.inventory().count("seed_radish") == 3, "hat vao tui do");
         CHECK(shop.buy(p, "seed_pumpkin") == BuyResult::LevelTooLow, "bi ngo yeu cau level 12");
         CHECK(shop.buy(p, "fertilizer", 100) == BuyResult::NotEnoughCoins, "khong du tien");
-        CHECK(shop.buy(p, "pot_clay") == BuyResult::Ok, "mua chau dat nung");
-        CHECK(shop.buy(p, "pot_clay") == BuyResult::AlreadyOwned, "khong mua trung do trang tri");
+        CHECK(shop.buy(p, "pot_bunny") == BuyResult::Ok, "mua chau bunny");
+        CHECK(shop.buy(p, "pot_bunny") == BuyResult::AlreadyOwned, "khong mua trung do trang tri");
         CHECK(shop.buy(p, "khongco") == BuyResult::NotFound, "id sai");
-        CHECK(p.equipPot(0, "pot_clay") && p.garden().slot(0).potSkinId() == "pot_clay", "gan chau da so huu");
-        CHECK(!p.equipPot(0, "pot_gold"), "khong gan duoc do chua so huu");
+        CHECK(p.equipPot(0, "pot_bunny") && p.garden().slot(0).potSkinId() == "pot_bunny", "gan chau da so huu");
+        CHECK(!p.equipPot(0, "pot_hollow"), "khong gan duoc do chua so huu");
         CHECK(!shop.list(ItemType::Seed).empty() && shop.list(ItemType::Seed).size() == 8, "Shop co 8 loai hat");
     }
 
@@ -160,11 +160,11 @@ int main() {
         const std::string path = (fs::temp_directory_path() / "pg_test_save.txt").string();
         Player p("hana");
         p.setCoins(777); p.addXp(60);
-        p.inventory().add("seed_carrot", 3); p.inventory().add("fertilizer", 2); p.inventory().add("pot_clay");
+        p.inventory().add("seed_carrot", 3); p.inventory().add("fertilizer", 2); p.inventory().add("pot_bunny");
         p.setCoins(5000); p.buyNextSlot(); p.setCoins(777);
         p.inventory().add("seed_tomato"); p.inventory().add("seed_radish");
         p.plantSeed(0, "tomato"); p.plantSeed(1, "radish");
-        p.equipPot(0, "pot_clay");
+        p.equipPot(0, "pot_bunny");
         p.garden().slot(0).plant()->advance(20);
         p.garden().slot(0).plant()->fertilize();
         p.garden().slot(1).plant()->addPests(2);
@@ -175,10 +175,10 @@ int main() {
         CHECK(SaveManager::load(q, path), "doc file thanh cong");
         CHECK(q.username() == "hana" && q.coins() == 777 && q.progress().level == p.progress().level &&
               q.progress().xp == p.progress().xp, "ten, coins, level, XP giong het");
-        CHECK(q.inventory().count("seed_carrot") == 3 && q.inventory().count("pot_clay") == 1 &&
+        CHECK(q.inventory().count("seed_carrot") == 3 && q.inventory().count("pot_bunny") == 1 &&
               q.inventory().count("pot_default") == 1, "tui do giong het");
         CHECK(q.garden().unlockedCount() == 2 && q.lastLogout() == 123456789, "so slot va moc thoat giong het");
-        CHECK(q.garden().slot(0).potSkinId() == "pot_clay" && q.garden().slot(1).potSkinId() == "pot_default", "chau tung slot giong het");
+        CHECK(q.garden().slot(0).potSkinId() == "pot_bunny" && q.garden().slot(1).potSkinId() == "pot_default", "chau tung slot giong het");
         const Plant* a = p.garden().slot(0).plant(); const Plant* b = q.garden().slot(0).plant();
         CHECK(a && b && a->water() == b->water() && a->nutrient() == b->nutrient() &&
               a->growthProgress() == b->growthProgress() && a->wouldDieIfFertilized() == b->wouldDieIfFertilized(), "cay 0 giong het (ke ca lich su bon)");

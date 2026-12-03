@@ -28,6 +28,11 @@ public:
     void setBackground(const QString& resPath);
     void setPlant(const pg::Plant* plant);      // nullptr = chậu trống
 
+    // Nền mặc định NHƯNG không có chậu (ảnh nền gốc có chậu vẽ sẵn). Khi có skin chậu thì dùng nền này.
+    void setCleanBackground(const QString& resPath);
+    // Skin chậu (đường dẫn Qt resource, sprite nền trong suốt). rimRow = hàng pixel của sprite nơi gốc cây đứng.
+    void setPotSkin(const QString& resPath, double rimRow);
+
 signals:
     void plantClicked();            // bấm vào cây (hoặc chậu đang có cây)
     void emptyPotClicked();         // bấm vào chậu trống
@@ -42,8 +47,18 @@ private:
     QRect spriteRect(const ui::CoverMap& cm) const;     // vùng vẽ sprite, toạ độ widget
     QRect potArea(const ui::CoverMap& cm) const;       // vùng bấm được: cây + thân chậu
     QPixmap spriteFor(const pg::Plant& plant);
+    bool    skinVisible() const { return !m_potPm.isNull(); }
+    bool    useCleanBg() const  { return skinVisible() && !m_customBg && !m_cleanBg.isNull(); }
+    double  potScaleImg() const;                        // px ảnh nền cho mỗi pixel sprite chậu
+    QPointF baseImg() const;                            // gốc cây, toạ độ ảnh nền
+    QRect   potSkinRect(const ui::CoverMap& cm) const;  // vùng vẽ chậu, toạ độ widget
 
     ui::CoverBackground m_bg;
+    ui::CoverBackground m_cleanBg;
+    bool m_customBg = false;           // đang dùng nền mua ở Shop
+    QPixmap m_potPm;
+    QString m_potPath;
+    double  m_rimRow = 4;
     QString m_defaultPath;
     bool m_potEnabled = false;
     QPointF m_base{0.5, 0.5};

@@ -29,11 +29,14 @@ Shop::Shop() {
 
     items_.push_back(std::make_unique<Fertilizer>("fertilizer", "Phan bon", 15, 1));
 
-    // asset cua do trang tri se bo sung sau; assetPath la cho giu cho
-    items_.push_back(std::make_unique<PotSkin>("pot_clay", "Chau dat nung", 50,  "assets/pots/pot_clay.png", 1));
-    items_.push_back(std::make_unique<PotSkin>("pot_blue", "Chau xanh",     120, "assets/pots/pot_blue.png", 5));
-    items_.push_back(std::make_unique<PotSkin>("pot_gold", "Chau vang",     400, "assets/pots/pot_gold.png", 15));
+    // Skin chau: anh that nam o assets/pots (chau mac dinh "pot_default" = chau1.png, khong ban)
+    items_.push_back(std::make_unique<PotSkin>("pot_bunny",    "Bunny pot",         50,  "assets/pots/chau_bunny.png",     1));
+    items_.push_back(std::make_unique<PotSkin>("pot_mushroom", "Mushroom pot",      120, "assets/pots/chau_murshroom.png", 5));
+    items_.push_back(std::make_unique<PotSkin>("pot_octopus",  "Octopus pot",       200, "assets/pots/chau_octopus.png",   8));
+    items_.push_back(std::make_unique<PotSkin>("pot_capybara", "Capybara pot",      300, "assets/pots/chau_cappy.png",     12));
+    items_.push_back(std::make_unique<PotSkin>("pot_hollow",   "Hollow Knight pot", 400, "assets/pots/chau_hollow.png",    15));
 
+    // asset cua decor / background se bo sung sau; assetPath la cho giu cho
     items_.push_back(std::make_unique<PlantDecor>("decor_flag",    "La co nho", 80,  "assets/decor/flag.png",    1));
     items_.push_back(std::make_unique<PlantDecor>("decor_lantern", "Den long",  150, "assets/decor/lantern.png", 5));
     items_.push_back(std::make_unique<PlantDecor>("decor_fence",   "Hang rao",  250, "assets/decor/fence.png",   10));
