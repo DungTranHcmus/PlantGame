@@ -14,7 +14,7 @@ class QProgressBar;
 class QPushButton;
 class QStackedLayout;
 class GameView;
-namespace ui { class AuthOverlay; class ShopOverlay; class BagOverlay; class SlotSelectScreen; class TransitionOverlay; }
+namespace ui { class AuthOverlay; class ShopOverlay; class BagOverlay; class SlotSelectScreen; class TransitionOverlay; class PauseOverlay; }
 
 // 3 cảnh, nối nhau bằng hiệu ứng màn đen quét trái -> phải:
 //   Đăng nhập (ảnh 1)  ->  Chọn slot: 5 chậu trên kệ (ảnh 3)  ->  Màn chơi 1 chậu (ảnh 2)
@@ -28,6 +28,7 @@ public:
 
 protected:
     void closeEvent(QCloseEvent* e) override;
+    void keyPressEvent(QKeyEvent* e) override;   // Esc ở màn chơi = mở Pause
 
 private:
     // tài khoản / phiên chơi
@@ -35,7 +36,9 @@ private:
     void onSignup(const QString& user, const QString& pass, const QString& starterId);
     void enterGame(const QString& userKey);
     void logout();
-    void doSettingsMenu();
+    void openPause();                            // nút Menu / phím Esc: tạm dừng game + hiện màn Pause
+    void closePause();
+    void exitGame();                             // hỏi lại rồi thoát (closeEvent tự lưu)
     void openShop();
     void closeShop();
     void openBag();
@@ -95,6 +98,8 @@ private:
     enum Scene { kSceneLogin = 0, kSceneSlots = 1, kScenePlay = 2 };   // thứ tự trong m_stack
     ui::SlotSelectScreen* m_slotScreen = nullptr;
     ui::TransitionOverlay* m_transition = nullptr;
+    ui::PauseOverlay* m_pause = nullptr;
+    bool             m_paused = false;     // đang ở màn Pause: thời gian game đứng yên
     bool             m_inGame = false;
     QString          m_userKey;            // tên đăng nhập viết thường, dùng làm tên file
     int              m_autosaveTicks = 0;

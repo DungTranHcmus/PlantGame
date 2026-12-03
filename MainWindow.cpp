@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFrame>
+#include <QKeyEvent>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QInputDialog>
@@ -26,6 +27,7 @@
 #include "ui/BagOverlay.h"
 #include <algorithm>
 #include "ui/GameView.h"
+#include "ui/PauseOverlay.h"
 #include "ui/PotSkins.h"
 #include "ui/ShopOverlay.h"
 #include "ui/SlotSelectScreen.h"
@@ -166,6 +168,9 @@ MainWindow::MainWindow(QWidget* parent)
     m_bag = new ui::BagOverlay(m_player, pg::GameManager::instance().shop());
     m_playStack->addWidget(m_bag);
     m_bag->hide();
+    m_pause = new ui::PauseOverlay;
+    m_playStack->addWidget(m_pause);
+    m_pause->hide();
     m_playStack->setCurrentIndex(0);
 
     // Bấm sâu / chậu trống / cây chín ngay trên ảnh
@@ -187,6 +192,16 @@ MainWindow::MainWindow(QWidget* parent)
     m_stack->setCurrentIndex(kSceneLogin);
     m_transition = new ui::TransitionOverlay(stage);
     setCentralWidget(stage);
+
+    connect(m_pause, &ui::PauseOverlay::resumeRequested, this, &MainWindow::closePause);
+    connect(m_pause, &ui::PauseOverlay::logoutRequested, this, [this] { closePause(); logout(); });
+    connect(m_pause, &ui::PauseOverlay::exitRequested,   this, &MainWindow::exitGame);
+    connect(m_pause, &ui::PauseOverlay::fullscreenToggled, this, [this](bool on) {
+        if (on) showFullScreen(); else showNormal();
+    });
+    // Âm lượng hiện chỉ tượng trưng; khi có audio thì nối vào đây (percent 0..100):
+    // connect(m_pause, &ui::PauseOverlay::musicVolumeChanged, ...);
+    // connect(m_pause, &ui::PauseOverlay::soundVolumeChanged, ...);
 
     connect(m_shop, &ui::ShopOverlay::closeRequested, this, &MainWindow::closeShop);
     connect(m_shop, &ui::ShopOverlay::purchased,      this, &MainWindow::refresh);
@@ -386,7 +401,7 @@ QWidget* MainWindow::buildIconBar() {
         b->setFixedSize(56, 44);
         const QString msg = d.message;
         if (QString(d.text) == "Menu")
-            connect(b, &QPushButton::clicked, this, &MainWindow::doSettingsMenu);
+            connect(b, &QPushButton::clicked, this, &MainWindow::openPause);
         else if (QString(d.text) == "Slots")
             connect(b, &QPushButton::clicked, this, &MainWindow::goToSlotSelect);
         else if (QString(d.text) == "Shop")
@@ -543,6 +558,8 @@ void MainWindow::logout() {
         m_player = pg::Player("Guest");
         m_shop->hide();
         m_bag->hide();
+        m_pause->hide();
+        m_paused = false;
         m_playStack->setCurrentIndex(0);
         selectSlot(0);
         applyBackground();
@@ -618,11 +635,37 @@ void MainWindow::applyBackground() {
     m_view->setBackground(path);
 }
 
-void MainWindow::doSettingsMenu() {
-    if (!m_inGame) return;
-    QMenu menu(this);
-    QAction* out = menu.addAction("Log out");
-    if (menu.exec(QCursor::pos()) == out) logout();
+void MainWindow::openPause() {
+    if (!m_inGame || m_paused) return;
+    m_paused = true;                                // onTick bỏ qua thời gian trôi trong lúc Pause
+    m_pause->open(isFullScreen());
+    m_pause->show();
+    m_playStack->setCurrentWidget(m_pause);         // nằm trên màn chơi (StackAll)
+    m_pause->setFocus();                            // để Esc tiếp tục được game
+}
+
+void MainWindow::closePause() {
+    m_pause->hide();
+    m_playStack->setCurrentIndex(0);
+    m_paused = false;
+    refresh();
+}
+
+void MainWindow::exitGame() {
+    const auto ans = QMessageBox::question(this, "Exit",
+        "Exit the game?\nYour progress will be saved.",
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (ans == QMessageBox::Yes) close();           // closeEvent lưu tiến trình rồi thoát
+}
+
+void MainWindow::keyPressEvent(QKeyEvent* e) {
+    // Esc khi đang chơi (không có Shop/Bag/Pause che, không đang chuyển cảnh) = mở Pause
+    if (e->key() == Qt::Key_Escape && m_inGame && !m_transition->isRunning() &&
+        m_stack->currentIndex() == kScenePlay && m_playStack->currentIndex() == 0) {
+        openPause();
+        return;
+    }
+    QMainWindow::keyPressEvent(e);
 }
 
 bool MainWindow::saveProgress() {
@@ -645,6 +688,7 @@ void MainWindow::closeEvent(QCloseEvent* e) {
 
 void MainWindow::onTick() {
     if (!m_inGame) return;                           // chưa đăng nhập: game tạm dừng
+    if (m_paused) { m_clock.tick(); return; }        // Pause: bỏ phần thời gian trôi qua để không bị "nhảy" khi tiếp tục
     m_player.garden().advanceAll(m_clock.tick());   // online: rate 1.0, offline = false
     if (++m_autosaveTicks >= 30) {                  // tự lưu mỗi 30 giây
         m_autosaveTicks = 0;
