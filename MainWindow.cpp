@@ -15,6 +15,7 @@
 #include <QPixmap>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QSettings>
 #include <QStackedLayout>
 #include <QStandardPaths>
 #include <QVBoxLayout>
@@ -24,10 +25,12 @@
 #include "core/PlantQuery.h"
 #include "core/SaveManager.h"
 #include "ui/AuthOverlay.h"
+#include "ui/BackgroundThemes.h"
 #include "ui/BagOverlay.h"
 #include <algorithm>
 #include "ui/GameView.h"
 #include "ui/PauseOverlay.h"
+#include <QAudio>
 #include "ui/PotSkins.h"
 #include "ui/ShopOverlay.h"
 #include "ui/SlotSelectScreen.h"
@@ -109,6 +112,27 @@ MainWindow::MainWindow(QWidget* parent)
     resize(1024, 640);
     setMinimumSize(900, 600);
 
+    // Nhạc nền: phát lần lượt 3 bài rồi quay lại bài đầu
+    m_playlist = {
+        "qrc:/assets/music/bgm1.mp3",
+        "qrc:/assets/music/bgm2.mp3",
+        "qrc:/assets/music/bgm3.mp3",
+    };
+    m_audio = new QAudioOutput(this);
+    m_audio->setVolume(0.4);                       // sẽ được đồng bộ với thanh Music của màn Pause bên dưới
+    m_music = new QMediaPlayer(this);
+    m_music->setAudioOutput(m_audio);
+    connect(m_music, &QMediaPlayer::mediaStatusChanged, this,
+            [this](QMediaPlayer::MediaStatus st) {
+        if (st == QMediaPlayer::EndOfMedia) {      // hết bài -> qua bài kế
+            m_track = (m_track + 1) % m_playlist.size();
+            m_music->setSource(QUrl(m_playlist[m_track]));
+            m_music->play();
+        }
+    });
+    m_music->setSource(QUrl(m_playlist[m_track]));
+    m_music->play();
+
     // Màn chơi (ảnh 2): lưới 3x3, góc là thẻ HUD, giữa để trống cho cây trong chậu (GameView tự vẽ)
     m_view = new GameView(QStringLiteral(":/assets/ui/bg_play.png"));
     m_view->enablePot(QPointF(0.5, 398.0 / 768.0), 288.0 / 1376.0);   // toạ độ chậu trên ảnh 1376x768
@@ -146,7 +170,12 @@ MainWindow::MainWindow(QWidget* parent)
     auto* loginLayout = new QStackedLayout(loginScene);
     loginLayout->setStackingMode(QStackedLayout::StackAll);
     m_auth = new ui::AuthOverlay;
-    loginLayout->addWidget(new GameView);          // mặc định = assets/ui/background.png
+    m_loginView = new GameView;                    // mặc định = assets/ui/background.png
+    loginLayout->addWidget(m_loginView);
+    {   // chưa đăng nhập thì chưa biết người chơi: dùng bộ nền được trang bị lần chơi gần nhất
+        const QString last = QSettings("PlantGame", "PlantGame").value("ui/background").toString();
+        m_loginView->setBackground(ui::themeFor(last.toStdString()).login);
+    }
     loginLayout->addWidget(m_auth);
     loginLayout->setCurrentWidget(m_auth);
     connect(m_auth, &ui::AuthOverlay::loginSubmitted,  this, &MainWindow::onLogin);
@@ -199,8 +228,15 @@ MainWindow::MainWindow(QWidget* parent)
     connect(m_pause, &ui::PauseOverlay::fullscreenToggled, this, [this](bool on) {
         if (on) showFullScreen(); else showNormal();
     });
-    // Âm lượng hiện chỉ tượng trưng; khi có audio thì nối vào đây (percent 0..100):
-    // connect(m_pause, &ui::PauseOverlay::musicVolumeChanged, ...);
+    // Thanh Music (0..100) -> âm lượng nhạc nền. Đổi theo thang log cho cảm giác to/nhỏ đều tay.
+    auto setMusicVolume = [this](int percent) {
+        m_audio->setVolume(QAudio::convertVolume(percent / 100.0f,
+                                                 QAudio::LogarithmicVolumeScale,
+                                                 QAudio::LinearVolumeScale));
+    };
+    setMusicVolume(m_pause->musicVolume());          // đồng bộ giá trị ban đầu của thanh trượt
+    connect(m_pause, &ui::PauseOverlay::musicVolumeChanged, this, setMusicVolume);
+    // Thanh Sound: chưa có hiệu ứng âm thanh nào nên chưa nối; khi có thì nối vào soundVolumeChanged.
     // connect(m_pause, &ui::PauseOverlay::soundVolumeChanged, ...);
 
     connect(m_shop, &ui::ShopOverlay::closeRequested, this, &MainWindow::closeShop);
@@ -430,6 +466,13 @@ QWidget* MainWindow::buildActionRow() {
     m_harvestBtn->setObjectName("harvestBtn");
 
     connect(m_waterBtn, &QPushButton::clicked, this, &MainWindow::doWater);
+    connect(m_view, &GameView::waterPoured, this, [this] {          // nước bắt đầu rơi: cộng nước cho cây
+        if (m_waterSlot >= 0 && m_waterSlot < m_player.garden().unlockedCount()) {
+            if (pg::Plant* p = m_player.garden().slot(m_waterSlot).plant()) p->waterPlant();
+        }
+        refresh();
+    });
+    connect(m_view, &GameView::wateringFinished, this, &MainWindow::refresh);   // mở khoá các nút
     connect(m_fertilizeBtn, &QPushButton::clicked, this, &MainWindow::doFertilize);
     connect(m_harvestBtn, &QPushButton::clicked, this, &MainWindow::doHarvest);
 
@@ -628,11 +671,21 @@ void MainWindow::applyPotSkin() {
 }
 
 void MainWindow::applyBackground() {
-    QString path;                                   // rong = anh mac dinh
-    const pg::Item* it = pg::GameManager::instance().shop().find(m_player.backgroundId());
-    if (it && it->type() == pg::ItemType::Background)
-        path = ":/" + QString::fromStdString(static_cast<const pg::Background*>(it)->assetPath());
-    m_view->setBackground(path);
+    const std::string& id = m_player.backgroundId();
+    const pg::Item* it = pg::GameManager::instance().shop().find(id);
+    const bool owned = it && it->type() == pg::ItemType::Background;
+    applyTheme(owned ? id : std::string());
+}
+
+void MainWindow::applyTheme(const std::string& bgId) {
+    const ui::BackgroundTheme& t = ui::themeFor(bgId);
+    m_slotScreen->setTheme(t);
+    m_view->setBackground(t.play);          // rỗng = ảnh mặc định
+    m_view->setHanging(t.rope);             // có dây => chậu treo từ trần
+    if (m_inGame) {                          // lúc đăng xuất (m_inGame = false) giữ nguyên nền login
+        m_loginView->setBackground(t.login);
+        QSettings("PlantGame", "PlantGame").setValue("ui/background", QString::fromStdString(bgId));
+    }
 }
 
 void MainWindow::openPause() {
@@ -752,10 +805,11 @@ void MainWindow::refresh() {
     }
 
     const int fertilizer = m_player.inventory().count(kFertilizerId);
-    m_waterBtn->setEnabled(alive);
+    const bool watering = m_view && m_view->isWatering();   // đang chạy hoạt ảnh tưới
+    m_waterBtn->setEnabled(alive && !watering);
     m_fertilizeBtn->setText(QString("Fertilize (%1)").arg(fertilizer));
-    m_fertilizeBtn->setEnabled(alive && fertilizer > 0);
-    m_harvestBtn->setEnabled(p && pg::readyToHarvest(*p));
+    m_fertilizeBtn->setEnabled(alive && fertilizer > 0 && !watering);
+    m_harvestBtn->setEnabled(p && pg::readyToHarvest(*p) && !watering);
     m_shovelBtn->setEnabled(p != nullptr);
 }
 
@@ -836,8 +890,10 @@ void MainWindow::unlockNextSlot() {
 }
 
 void MainWindow::doWater() {
-    if (pg::Plant* p = selectedPlant()) p->waterPlant();
-    refresh();
+    if (!m_view || m_view->isWatering() || !selectedPlant()) return;
+    m_waterSlot = m_selected;
+    m_waterBtn->setEnabled(false);                  // khoá nút trong lúc tưới
+    m_view->playWater();                            // nước thật được cộng khi waterPoured()
 }
 
 void MainWindow::doFertilize() {

@@ -1,8 +1,10 @@
 #include "GameView.h"
+#include <QElapsedTimer>
 #include <QMouseEvent>
 #include <QPainter>
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include "PixelTheme.h"
 #include "core/Plant.h"
 
@@ -12,6 +14,67 @@ GameView::GameView(const QString& backgroundPath, QWidget* parent) : QWidget(par
     m_defaultPath = backgroundPath;
     m_bg.load(backgroundPath);
     setMinimumSize(480, 270);
+    m_waterTimer.setInterval(33);                          // ~30 khung/giây
+    connect(&m_waterTimer, &QTimer::timeout, this, &GameView::tickWater);
+}
+
+// ---- Hoạt ảnh tưới nước ----
+namespace {
+struct WaterStep { int frame; int ms; };
+// 0 bình thẳng -> 1 nghiêng -> 2 nghiêng + giọt đầu -> 3,4,5 nước chảy (lặp 2 vòng) -> nghiêng về
+const WaterStep kWaterSteps[] = {
+    {0, 160}, {1, 160}, {2, 160},
+    {3, 110}, {4, 110}, {5, 110}, {3, 110}, {4, 110}, {5, 110},
+    {2, 140}, {1, 140}, {0, 140},
+};
+constexpr int kWaterPourStep = 3;          // bước đầu tiên có dòng nước
+// Sprite water_N.png (đã thu nhỏ 0.6 so với ảnh gốc): điểm nước chạm đất nằm ở đây
+constexpr double kWaterLandX = 25.8, kWaterLandY = 328.2;
+constexpr double kWaterScale = 1.1;        // 1 px sprite = 1.1 px ảnh nền
+constexpr double kWaterOffsetX = 15.0;    // nước rơi hơi lệch trái gốc cây để bình không che hết cây
+}
+
+void GameView::playWater() {
+    if (m_waterTimer.isActive()) return;
+    if (m_waterFrames.isEmpty()) {
+        for (int i = 0; i < 6; ++i)
+            m_waterFrames.push_back(QPixmap(QStringLiteral(":/assets/water/water_%1.png").arg(i)));
+    }
+    for (const QPixmap& f : m_waterFrames) {
+        if (f.isNull()) {                      // chưa có ảnh: không hoạt ảnh, vẫn tưới được
+            m_waterFrames.clear();
+            emit waterPoured();
+            emit wateringFinished();
+            return;
+        }
+    }
+    m_waterPoured = false;
+    m_waterFrame = kWaterSteps[0].frame;
+    m_waterClock.start();
+    m_waterTimer.start();
+    update();
+}
+
+void GameView::tickWater() {
+    const qint64 t = m_waterClock.elapsed();
+    qint64 acc = 0;
+    int idx = -1;
+    for (int i = 0; i < int(std::size(kWaterSteps)); ++i) {
+        acc += kWaterSteps[i].ms;
+        if (t < acc) { idx = i; break; }
+    }
+    if (idx < 0) {                             // hết hoạt ảnh
+        m_waterTimer.stop();
+        update();
+        emit wateringFinished();
+        return;
+    }
+    m_waterFrame = kWaterSteps[idx].frame;
+    if (!m_waterPoured && idx >= kWaterPourStep) {
+        m_waterPoured = true;
+        emit waterPoured();
+    }
+    update();
 }
 
 void GameView::setBackground(const QString& resPath) {
@@ -31,7 +94,31 @@ void GameView::setPotSkin(const QString& resPath, double rimRow) {
     m_potPath = resPath;
     m_rimRow = rimRow;
     m_potPm = QPixmap(resPath);       // không đọc được ảnh => về chậu vẽ sẵn trong nền
+    measureRim();
     update();
+}
+
+// Độ rộng miệng chậu khác nhau tuỳ skin (thỏ ~90% sprite, capybara ~78%...): đo thẳng từ ảnh để móc dây đúng mép chậu
+void GameView::measureRim() {
+    m_rimL = 0;
+    m_rimR = std::max(0, m_potPm.width() - 1);
+    if (m_potPm.isNull()) return;
+    const QImage img = m_potPm.toImage().convertToFormat(QImage::Format_ARGB32);
+    const int row = std::clamp(int(m_rimRow), 0, img.height() - 1);
+    int l = -1, r = -1;
+    for (int x = 0; x < img.width(); ++x)
+        if (qAlpha(img.pixel(x, row)) > 40) { if (l < 0) l = x; r = x; }
+    if (l >= 0) { m_rimL = l; m_rimR = r; }
+}
+
+void GameView::setHanging(const QString& ropeResPath) {
+    m_ropePm = ropeResPath.isEmpty() ? QPixmap() : QPixmap(ropeResPath);
+    update();
+}
+
+namespace {
+constexpr double kFloorY  = 684.0 / 768.0;   // chậu đứng: đáy chậu chạm đường sàn
+constexpr double kHangRim = 470.0 / 768.0;   // chậu treo: miệng chậu (nơi dây kết thúc, gốc cây đứng)
 }
 
 // Chậu nào cũng rộng tối đa ~30% ảnh, cao tối đa ~68%, và không phóng quá cỡ 1 ô pixel của nền (ảnh 1376 rộng = 128 ô)
@@ -43,21 +130,24 @@ double GameView::potScaleImg() const {
     return std::min({unit, byW, byH});
 }
 
+double GameView::potTopImg() const {
+    const QSize img = m_bg.imageSize();
+    const double s = potScaleImg();
+    if (hanging()) return img.height() * kHangRim - m_rimRow * s;          // miệng chậu cố định, chậu rủ xuống
+    return img.height() * kFloorY - m_potPm.height() * s;                  // đáy chậu chạm sàn
+}
+
 QPointF GameView::baseImg() const {
     const QSize img = m_bg.imageSize();
     if (!skinVisible()) return QPointF(m_base.x() * img.width(), m_base.y() * img.height());
-    const double s = potScaleImg();
-    const double floorY = img.height() * (684.0 / 768.0);       // chậu đứng trên cùng một đường sàn
-    const double top = floorY - m_potPm.height() * s;
-    return QPointF(img.width() * 0.5, top + m_rimRow * s);
+    return QPointF(img.width() * 0.5, potTopImg() + m_rimRow * potScaleImg());
 }
 
 QRect GameView::potSkinRect(const ui::CoverMap& cm) const {
     const QSize img = m_bg.imageSize();
     const double s = potScaleImg();
     const double w = m_potPm.width() * s, h = m_potPm.height() * s;
-    const QPointF bottom(img.width() * 0.5, img.height() * (684.0 / 768.0));
-    return cm.toWidget(QRectF(bottom.x() - w / 2, bottom.y() - h, w, h)).toAlignedRect();
+    return cm.toWidget(QRectF(img.width() * 0.5 - w / 2, potTopImg(), w, h)).toAlignedRect();
 }
 
 void GameView::enablePot(const QPointF& baseCenter, double spriteWidth) {
@@ -112,6 +202,16 @@ void GameView::paintEvent(QPaintEvent*) {
 
     if (skinVisible()) {
         p.setRenderHint(QPainter::SmoothPixmapTransform, false);   // nearest-neighbor, giữ pixel
+        if (hanging()) {   // dây vẽ TRƯỚC chậu và cây: từ trần (y=0) xuống miệng chậu, rộng bằng chậu
+            const QSize img = m_bg.imageSize();
+            // Sprite dây: tâm 2 móc nằm ở ~4% mỗi bên => rộng = (độ rộng miệng chậu) / 0.92 để móc rơi đúng mép chậu
+            const double s = potScaleImg();
+            const double x0 = img.width() * 0.5 - m_potPm.width() * s / 2;           // mép trái sprite chậu
+            const double cx = x0 + (m_rimL + m_rimR + 1) * 0.5 * s;                  // tâm miệng chậu
+            const double w  = (m_rimR - m_rimL + 1) * s / 0.92;
+            const QRectF ropeImg(cx - w / 2, 0, w, img.height() * kHangRim);
+            p.drawPixmap(cm.toWidget(ropeImg).toAlignedRect(), m_ropePm);
+        }
         p.drawPixmap(potSkinRect(cm), m_potPm);
     }
 
@@ -131,6 +231,16 @@ void GameView::paintEvent(QPaintEvent*) {
     for (const pg::Pest& pest : m_plant->pests()) {
         p.drawPixmap(sr.x() + int(pest.x * sr.width()) - bug.width() / 2,
                      sr.y() + int(pest.y * sr.height()) - bug.height() / 2, bug);
+    }
+
+    // Bình tưới: đặt sao cho điểm nước chạm đất của sprite trùng gốc cây
+    if (m_waterTimer.isActive() && m_waterFrame < m_waterFrames.size()) {
+        const QPixmap& f = m_waterFrames[m_waterFrame];
+        const double s = cm.scale * kWaterScale;
+        const QPointF land = cm.toWidget(baseImg() + QPointF(kWaterOffsetX, 0.0));
+        p.setRenderHint(QPainter::SmoothPixmapTransform, true);    // sprite đã lấy mẫu mịn, không cần nearest
+        p.drawPixmap(QRectF(land.x() - kWaterLandX * s, land.y() - kWaterLandY * s,
+                            f.width() * s, f.height() * s), f, QRectF(f.rect()));
     }
 }
 

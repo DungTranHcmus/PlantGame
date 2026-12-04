@@ -1,8 +1,11 @@
 #pragma once
+#include <QElapsedTimer>
 #include <QHash>
 #include <QPixmap>
 #include <QPointF>
 #include <QString>
+#include <QTimer>
+#include <QVector>
 #include <QWidget>
 #include "CoverBackground.h"
 
@@ -32,8 +35,19 @@ public:
     void setCleanBackground(const QString& resPath);
     // Skin chậu (đường dẫn Qt resource, sprite nền trong suốt). rimRow = hàng pixel của sprite nơi gốc cây đứng.
     void setPotSkin(const QString& resPath, double rimRow);
+    // Chế độ chậu treo: vẽ dây (sprite) từ dầm trần xuống miệng chậu, chậu lơ lửng, không đứng trên sàn.
+    // Rỗng / không đọc được ảnh => tắt, chậu đứng trên sàn như cũ.
+    void setHanging(const QString& ropeResPath);
+
+    // Hoạt ảnh tưới nước (assets/water/water_0..5.png): bình nghiêng, nước rơi xuống gốc cây.
+    // Phát waterPoured() đúng lúc nước bắt đầu rơi (MainWindow cộng nước thật), wateringFinished() khi xong.
+    // Thiếu ảnh => bỏ qua hoạt ảnh, phát luôn cả 2 tín hiệu.
+    void playWater();
+    bool isWatering() const { return m_waterTimer.isActive(); }
 
 signals:
+    void waterPoured();
+    void wateringFinished();
     void plantClicked();            // bấm vào cây (hoặc chậu đang có cây)
     void emptyPotClicked();         // bấm vào chậu trống
     void pestClicked(int pestIndex);
@@ -49,6 +63,9 @@ private:
     QPixmap spriteFor(const pg::Plant& plant);
     bool    skinVisible() const { return !m_potPm.isNull(); }
     bool    useCleanBg() const  { return skinVisible() && !m_customBg && !m_cleanBg.isNull(); }
+    bool    hanging() const     { return !m_ropePm.isNull() && skinVisible(); }
+    void    measureRim();                               // đo m_rimL/m_rimR từ m_potPm
+    double  potTopImg() const;                          // mép trên sprite chậu, toạ độ ảnh nền
     double  potScaleImg() const;                        // px ảnh nền cho mỗi pixel sprite chậu
     QPointF baseImg() const;                            // gốc cây, toạ độ ảnh nền
     QRect   potSkinRect(const ui::CoverMap& cm) const;  // vùng vẽ chậu, toạ độ widget
@@ -57,6 +74,8 @@ private:
     ui::CoverBackground m_cleanBg;
     bool m_customBg = false;           // đang dùng nền mua ở Shop
     QPixmap m_potPm;
+    QPixmap m_ropePm;                  // dây treo (rỗng = chậu đứng)
+    int     m_rimL = 0, m_rimR = 0;    // miệng chậu: cột pixel trái/phải của sprite tại hàng rimRow (đo từ ảnh)
     QString m_potPath;
     double  m_rimRow = 4;
     QString m_defaultPath;
@@ -65,4 +84,11 @@ private:
     double m_spriteW = 0.2;
     const pg::Plant* m_plant = nullptr;
     QHash<QString, QPixmap> m_spriteCache;
+
+    void tickWater();
+    QVector<QPixmap> m_waterFrames;      // nạp lần đầu khi tưới
+    QTimer m_waterTimer;
+    QElapsedTimer m_waterClock;
+    int  m_waterFrame = 0;
+    bool m_waterPoured = false;
 };

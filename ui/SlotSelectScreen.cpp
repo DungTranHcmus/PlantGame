@@ -10,24 +10,9 @@
 namespace ui {
 using namespace theme;
 
-namespace {
-
-// Vị trí 5 chậu trên ảnh bg_slots.png (1376x768), đơn vị pixel của ảnh gốc: x, y, rộng, cao.
-// Thứ tự = thứ tự slot: kệ trên (trái, phải) -> kệ dưới (trái, phải) -> chậu trên tủ sách.
-// Đổi ảnh nền khác kích thước/bố cục thì chỉnh bảng này.
-const std::array<QRectF, pg::cfg::kMaxSlots> kHotspots = {{
-    {455, 90, 75, 72},
-    {660, 88, 92, 74},
-    {435, 218, 78, 64},
-    {562, 202, 85, 80},
-    {562, 312, 78, 106},
-}};
-
-} // namespace
-
 SlotSelectScreen::SlotSelectScreen(const pg::Garden* garden, QWidget* parent)
     : QWidget(parent), m_garden(garden) {
-    m_bg.load(QStringLiteral(":/assets/ui/bg_slots.png"));
+    setTheme(defaultTheme());
     setMouseTracking(true);
     setMinimumSize(480, 270);
 
@@ -35,6 +20,13 @@ SlotSelectScreen::SlotSelectScreen(const pg::Garden* garden, QWidget* parent)
     logout->setFixedSize(130, 44);
     logout->move(16, 16);
     connect(logout, &QAbstractButton::clicked, this, &SlotSelectScreen::logoutRequested);
+}
+
+void SlotSelectScreen::setTheme(const BackgroundTheme& theme) {
+    m_bg.load(theme.slotsBg);
+    m_hot = theme.hotspots;
+    m_hover = -1;
+    update();
 }
 
 SlotSelectScreen::State SlotSelectScreen::stateOf(int index) const {
@@ -45,7 +37,7 @@ SlotSelectScreen::State SlotSelectScreen::stateOf(int index) const {
 }
 
 QRect SlotSelectScreen::hotspot(int index, const CoverMap& cm) const {
-    return cm.toWidget(kHotspots[index]).toAlignedRect();
+    return cm.toWidget(m_hot[index]).toAlignedRect();
 }
 
 int SlotSelectScreen::hitTest(const QPoint& pos) const {

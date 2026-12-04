@@ -1,5 +1,7 @@
 #pragma once
 #include <QMainWindow>
+#include <QMediaPlayer>
+#include <QAudioOutput>
 #include <QTimer>
 #include <array>
 #include <vector>
@@ -38,6 +40,7 @@ private:
     void logout();
     void openPause();                            // nút Menu / phím Esc: tạm dừng game + hiện màn Pause
     void closePause();
+    void applyTheme(const std::string& bgId);   // đổi nền màn chọn slot + màn chơi (+ login nếu đang chơi)
     void exitGame();                             // hỏi lại rồi thoát (closeEvent tự lưu)
     void openShop();
     void closeShop();
@@ -85,6 +88,7 @@ private:
     pg::Clock  m_clock;
     QTimer     m_timer;
     int        m_selected = 0;
+    int        m_waterSlot = 0;                  // ô đang được tưới (hoạt ảnh)
 
     // đăng nhập (m_hasher phải khai báo TRƯỚC m_authManager: AuthManager giữ tham chiếu tới nó)
     QtPasswordHasher m_hasher;
@@ -93,6 +97,7 @@ private:
     ui::ShopOverlay* m_shop = nullptr;
     ui::BagOverlay*  m_bag = nullptr;
     GameView*        m_view = nullptr;
+    GameView*        m_loginView = nullptr;   // nền màn đăng nhập (đổi theo bộ nền đã dùng gần nhất)
     QStackedLayout*  m_stack = nullptr;       // các cảnh: login / chọn slot / màn chơi (mỗi lúc hiện 1 cảnh)
     QStackedLayout*  m_playStack = nullptr;   // trong màn chơi: HUD + Shop + Bag chồng lên nhau
     enum Scene { kSceneLogin = 0, kSceneSlots = 1, kScenePlay = 2 };   // thứ tự trong m_stack
@@ -100,6 +105,12 @@ private:
     ui::TransitionOverlay* m_transition = nullptr;
     ui::PauseOverlay* m_pause = nullptr;
     bool             m_paused = false;     // đang ở màn Pause: thời gian game đứng yên
+
+    // nhạc nền (phát lần lượt các bài trong m_playlist, hết thì quay lại bài đầu)
+    QMediaPlayer* m_music = nullptr;
+    QAudioOutput* m_audio = nullptr;
+    QStringList   m_playlist;
+    int           m_track = 0;
     bool             m_inGame = false;
     QString          m_userKey;            // tên đăng nhập viết thường, dùng làm tên file
     int              m_autosaveTicks = 0;

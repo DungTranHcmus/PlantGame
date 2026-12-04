@@ -41,9 +41,8 @@ Shop::Shop() {
     items_.push_back(std::make_unique<PlantDecor>("decor_lantern", "Den long",  150, "assets/decor/lantern.png", 5));
     items_.push_back(std::make_unique<PlantDecor>("decor_fence",   "Hang rao",  250, "assets/decor/fence.png",   10));
 
-    items_.push_back(std::make_unique<Background>("bg_forest", "Khu rung",    200, "assets/backgrounds/forest.png", 1));
-    items_.push_back(std::make_unique<Background>("bg_sunset", "Hoang hon",   300, "assets/backgrounds/sunset.png", 8));
-    items_.push_back(std::make_unique<Background>("bg_night",  "Dem sao",     500, "assets/backgrounds/night.png",  15));
+    // Bo nen nha kinh: mua 1 lan la doi ca man login, chon slot va man choi (xem ui/BackgroundThemes.h)
+    items_.push_back(std::make_unique<Background>("bg_greenhouse", "Nha kinh", 400, "assets/backgrounds/greenhouse.png", 5));
 }
 
 const Item* Shop::find(const std::string& id) const {

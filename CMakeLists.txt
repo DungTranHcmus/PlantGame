@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Multimedia)
 
 # core/ khong phu thuoc Qt: dung chung cho game va test
 add_library(pg_core STATIC
@@ -34,15 +34,15 @@ add_executable(PlantGame
     ui/GameScreen.h ui/GameScreen.cpp
     ui/AuthOverlay.h ui/AuthOverlay.cpp
     ui/ShopOverlay.h ui/ShopOverlay.cpp
-    ui/BagOverlay.h ui/BagOverlay.cpp ui/PauseOverlay.h ui/PauseOverlay.cpp
+    ui/BagOverlay.h ui/BagOverlay.cpp ui/PauseOverlay.h ui/PauseOverlay.cpp ui/BackgroundThemes.h
 )
 
 # Nap anh + font vao Qt resource: ":/assets/..."
 file(GLOB_RECURSE ASSET_FILES RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS
-     assets/*.png assets/*.ttf assets/*.otf)
+     assets/*.png assets/*.ttf assets/*.otf assets/*.mp3 assets/*.ogg assets/*.wav)
 qt_add_resources(PlantGame "assets" PREFIX "/" FILES ${ASSET_FILES})
 
-target_link_libraries(PlantGame PRIVATE Qt6::Widgets pg_core)
+target_link_libraries(PlantGame PRIVATE Qt6::Widgets Qt6::Multimedia pg_core)
 
 # --- kiem thu console (khong can Qt) ---
 add_executable(core_test tests/test_plant.cpp)
