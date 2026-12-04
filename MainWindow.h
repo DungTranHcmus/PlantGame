@@ -16,7 +16,7 @@ class QProgressBar;
 class QPushButton;
 class QStackedLayout;
 class GameView;
-namespace ui { class AuthOverlay; class ShopOverlay; class BagOverlay; class SlotSelectScreen; class TransitionOverlay; class PauseOverlay; }
+namespace ui { class AuthOverlay; class ShopOverlay; class BagOverlay; class BugHuntOverlay; class SlotSelectScreen; class TransitionOverlay; class PauseOverlay; }
 
 // 3 cảnh, nối nhau bằng hiệu ứng màn đen quét trái -> phải:
 //   Đăng nhập (ảnh 1)  ->  Chọn slot: 5 chậu trên kệ (ảnh 3)  ->  Màn chơi 1 chậu (ảnh 2)
@@ -46,6 +46,9 @@ private:
     void closeShop();
     void openBag();
     void closeBag();
+    void openHunt();                             // mini-game Bat sau
+    void closeHunt();
+    void onHuntReward(const pg::HuntResult& r);  // cong coins + XP, bat dau cooldown, luu game
     void equipPot(const QString& potId);          // dung chung cho Shop va Bag
     void equipBackground(const QString& bgId);
     void plantFromBag(const QString& speciesId);
@@ -88,6 +91,7 @@ private:
     pg::Clock  m_clock;
     QTimer     m_timer;
     int        m_selected = 0;
+    int        m_fertSlot = 0;                   // ô đang được bón phân (hoạt ảnh)
     int        m_waterSlot = 0;                  // ô đang được tưới (hoạt ảnh)
 
     // đăng nhập (m_hasher phải khai báo TRƯỚC m_authManager: AuthManager giữ tham chiếu tới nó)
@@ -104,6 +108,8 @@ private:
     ui::SlotSelectScreen* m_slotScreen = nullptr;
     ui::TransitionOverlay* m_transition = nullptr;
     ui::PauseOverlay* m_pause = nullptr;
+    ui::BugHuntOverlay* m_hunt = nullptr;
+    QPushButton*     m_huntBtn = nullptr;
     bool             m_paused = false;     // đang ở màn Pause: thời gian game đứng yên
 
     // nhạc nền (phát lần lượt các bài trong m_playlist, hết thì quay lại bài đầu)

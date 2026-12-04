@@ -30,6 +30,7 @@
 #include <algorithm>
 #include "ui/GameView.h"
 #include "ui/PauseOverlay.h"
+#include "ui/BugHuntOverlay.h"
 #include <QAudio>
 #include "ui/PotSkins.h"
 #include "ui/ShopOverlay.h"
@@ -200,6 +201,9 @@ MainWindow::MainWindow(QWidget* parent)
     m_pause = new ui::PauseOverlay;
     m_playStack->addWidget(m_pause);
     m_pause->hide();
+    m_hunt = new ui::BugHuntOverlay(m_player);
+    m_playStack->addWidget(m_hunt);
+    m_hunt->hide();
     m_playStack->setCurrentIndex(0);
 
     // Bấm sâu / chậu trống / cây chín ngay trên ảnh
@@ -244,11 +248,17 @@ MainWindow::MainWindow(QWidget* parent)
     connect(m_shop, &ui::ShopOverlay::equipPotRequested,        this, &MainWindow::equipPot);
     connect(m_shop, &ui::ShopOverlay::equipBackgroundRequested, this, &MainWindow::equipBackground);
 
+    connect(m_hunt, &ui::BugHuntOverlay::closeRequested,  this, &MainWindow::closeHunt);
+    connect(m_hunt, &ui::BugHuntOverlay::rewardCollected, this, &MainWindow::onHuntReward);
+
     connect(m_bag, &ui::BagOverlay::closeRequested,             this, &MainWindow::closeBag);
     connect(m_bag, &ui::BagOverlay::equipPotRequested,          this, &MainWindow::equipPot);
     connect(m_bag, &ui::BagOverlay::equipBackgroundRequested,   this, &MainWindow::equipBackground);
     connect(m_bag, &ui::BagOverlay::plantSeedRequested,         this, &MainWindow::plantFromBag);
-    connect(m_bag, &ui::BagOverlay::useFertilizerRequested,     this, &MainWindow::doFertilize);
+    connect(m_bag, &ui::BagOverlay::useFertilizerRequested,     this, [this] {
+        closeBag();                                  // đóng Bag để thấy hoạt ảnh bón phân trên màn chơi
+        doFertilize();
+    });
 
     setStyleSheet(R"(
         GameView QLabel { font-size: 14px; color: #2e5d46; }
@@ -415,6 +425,10 @@ QWidget* MainWindow::buildToolsCard() {
     row->addWidget(new QLabel("Speed"));
     row->addWidget(m_speedBox);
     c.body->addLayout(row);
+
+    m_huntBtn = new QPushButton("Bug Hunt");
+    connect(m_huntBtn, &QPushButton::clicked, this, &MainWindow::openHunt);
+    c.body->addWidget(m_huntBtn);
     return c.frame;
 }
 
@@ -466,13 +480,22 @@ QWidget* MainWindow::buildActionRow() {
     m_harvestBtn->setObjectName("harvestBtn");
 
     connect(m_waterBtn, &QPushButton::clicked, this, &MainWindow::doWater);
-    connect(m_view, &GameView::waterPoured, this, [this] {          // nước bắt đầu rơi: cộng nước cho cây
-        if (m_waterSlot >= 0 && m_waterSlot < m_player.garden().unlockedCount()) {
-            if (pg::Plant* p = m_player.garden().slot(m_waterSlot).plant()) p->waterPlant();
-        }
+    connect(m_view, &GameView::waterPoured, this, [this] {          // nước bắt đầu rơi: tưới thật (core cộng nước + XP)
+        m_player.waterSlot(m_waterSlot);
+        const auto rewards = m_player.takeRewards();
+        if (!rewards.empty()) announce("Watered!", rewards);
         refresh();
     });
     connect(m_view, &GameView::wateringFinished, this, &MainWindow::refresh);   // mở khoá các nút
+    connect(m_view, &GameView::fertilizerLanded, this, [this] {      // hạt chạm đất: bón phân thật (core trừ phân + bón)
+        if (m_player.useFertilizer(m_fertSlot)) {
+            const pg::Plant* p = m_player.garden().slot(m_fertSlot).plant();
+            announce(p && p->isWithered() ? "The plant died from over-fertilizing..."
+                                          : "Fertilized: +25% nutrient, growth sped up.");
+        }
+        refresh();
+    });
+    connect(m_view, &GameView::fertilizingFinished, this, &MainWindow::refresh);   // mở khoá các nút
     connect(m_fertilizeBtn, &QPushButton::clicked, this, &MainWindow::doFertilize);
     connect(m_harvestBtn, &QPushButton::clicked, this, &MainWindow::doHarvest);
 
@@ -591,6 +614,7 @@ void MainWindow::enterGame(const QString& userKey) {
 
 void MainWindow::logout() {
     if (m_transition->isRunning()) return;
+    m_hunt->abort();                                // dang choi Bat sau / chua bam Collect: nhan thuong truoc khi luu
     pg::GameManager::instance().endSession(pg::Clock::nowSeconds());
     saveProgress();
     m_inGame = false;                               // dừng tick + autosave ngay
@@ -602,6 +626,7 @@ void MainWindow::logout() {
         m_shop->hide();
         m_bag->hide();
         m_pause->hide();
+        m_hunt->hide();
         m_paused = false;
         m_playStack->setCurrentIndex(0);
         selectSlot(0);
@@ -637,6 +662,28 @@ void MainWindow::openBag() {
 void MainWindow::closeBag() {
     m_bag->hide();
     m_playStack->setCurrentIndex(0);
+    refresh();
+}
+
+void MainWindow::openHunt() {
+    if (!m_inGame) return;
+    m_hunt->open();                                 // ve man Intro + cap nhat dong ho cho
+    m_hunt->show();
+    m_playStack->setCurrentWidget(m_hunt);          // nam tren man choi (StackAll)
+    m_hunt->setFocus();                             // de phim Esc hoat dong
+}
+
+void MainWindow::closeHunt() {
+    m_hunt->hide();
+    m_playStack->setCurrentIndex(0);
+    refresh();
+}
+
+void MainWindow::onHuntReward(const pg::HuntResult& r) {
+    m_player.claimHunt(r, pg::Clock::nowSeconds());
+    announce(QString("Bug Hunt: %1 bugs caught! +%2 coins, +%3 XP").arg(r.caught).arg(r.coins).arg(r.xp),
+             m_player.takeRewards());               // dung takeRewards() nhu cac hanh dong khac (level up neu co)
+    saveProgress();                                 // luu ngay de cooldown khong bi mat neu tat dot ngot
     refresh();
 }
 
@@ -731,6 +778,7 @@ bool MainWindow::saveProgress() {
 
 void MainWindow::closeEvent(QCloseEvent* e) {
     if (m_inGame) {
+        m_hunt->abort();                            // thoat khi dang choi Bat sau: van nhan thuong da bat
         pg::GameManager::instance().endSession(pg::Clock::nowSeconds());
         saveProgress();
     }
@@ -805,7 +853,7 @@ void MainWindow::refresh() {
     }
 
     const int fertilizer = m_player.inventory().count(kFertilizerId);
-    const bool watering = m_view && m_view->isWatering();   // đang chạy hoạt ảnh tưới
+    const bool watering = m_view && (m_view->isWatering() || m_view->isFertilizing());   // đang chạy hoạt ảnh tưới / bón
     m_waterBtn->setEnabled(alive && !watering);
     m_fertilizeBtn->setText(QString("Fertilize (%1)").arg(fertilizer));
     m_fertilizeBtn->setEnabled(alive && fertilizer > 0 && !watering);
@@ -838,10 +886,8 @@ void MainWindow::goToSlotSelect() {
 }
 
 void MainWindow::onPestClicked(int slotIndex, int pestIndex) {
-    pg::Plant* p = m_player.garden().slot(slotIndex).plant();
-    if (!p || !p->removePest(static_cast<std::size_t>(pestIndex))) return;
-    announce(QString("Pest removed! +%1 XP").arg(pg::cfg::kPestRemoveXp),
-             m_player.addXp(pg::cfg::kPestRemoveXp));
+    if (!m_player.removePest(slotIndex, static_cast<std::size_t>(pestIndex))) return;   // core: gỡ sâu + XP
+    announce(QString("Pest removed! +%1 XP").arg(pg::cfg::kPestRemoveXp), m_player.takeRewards());
     refresh();
 }
 
@@ -890,7 +936,7 @@ void MainWindow::unlockNextSlot() {
 }
 
 void MainWindow::doWater() {
-    if (!m_view || m_view->isWatering() || !selectedPlant()) return;
+    if (!m_view || m_view->isWatering() || m_view->isFertilizing() || !selectedPlant()) return;
     m_waterSlot = m_selected;
     m_waterBtn->setEnabled(false);                  // khoá nút trong lúc tưới
     m_view->playWater();                            // nước thật được cộng khi waterPoured()
@@ -898,6 +944,7 @@ void MainWindow::doWater() {
 
 void MainWindow::doFertilize() {
     pg::Plant* p = selectedPlant();
+    if (!m_view || m_view->isWatering() || m_view->isFertilizing()) return;
     if (!p || p->isWithered() || m_player.inventory().count(kFertilizerId) <= 0) return;
 
     if (p->wouldDieIfFertilized()) {   // lần thứ 4 trong 10 phút => cảnh báo trước khi chết
@@ -908,25 +955,19 @@ void MainWindow::doFertilize() {
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (answer != QMessageBox::Yes) return;
     }
-    m_player.inventory().remove(kFertilizerId);
-    p->fertilize();
-    announce(p->isWithered() ? "The plant died from over-fertilizing..."
-                             : "Fertilized: +25% nutrient, growth sped up.");
-    refresh();
+    m_fertSlot = m_selected;
+    m_fertilizeBtn->setEnabled(false);              // khoá nút trong lúc bón
+    m_view->playFertilize();                        // phân thật được trừ + cộng khi fertilizerLanded()
 }
 
 void MainWindow::doHarvest() {
-    pg::Plant* p = selectedPlant();
-    if (!p) return;
-    const pg::HarvestResult r = p->harvest();
+    if (!selectedPlant()) return;
+    const pg::HarvestResult r = m_player.harvest(m_selected);   // core: thu hoạch, cộng coins + XP, dọn slot nếu cần
     if (!r.success) {
         announce("Not ready to harvest yet.");
         return;
     }
-    m_player.addCoins(r.coins);
-    const auto rewards = m_player.addXp(r.xp);
-    if (r.slotFreed) m_player.garden().slot(m_selected).clear();   // p không dùng sau dòng này
-    announce(QString("Harvested! +%1 coins, +%2 XP").arg(r.coins).arg(r.xp), rewards);
+    announce(QString("Harvested! +%1 coins, +%2 XP").arg(r.coins).arg(r.xp), m_player.takeRewards());
     refresh();
 }
 
@@ -937,7 +978,7 @@ void MainWindow::doShovel() {
         && QMessageBox::question(this, "Remove plant", "Remove this plant? You will not get anything back.")
                != QMessageBox::Yes)
         return;
-    m_player.garden().slot(m_selected).clear();
+    m_player.shovel(m_selected);                    // core: dọn slot
     announce("Plant removed.");
     refresh();
 }

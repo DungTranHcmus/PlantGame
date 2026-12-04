@@ -13,7 +13,7 @@ add_library(pg_core STATIC
     core/Plant.cpp core/PlantFactory.cpp core/Garden.cpp core/Player.cpp
     core/LevelSystem.cpp core/Inventory.cpp core/Clock.cpp
     core/Shop.cpp core/PestEvent.cpp core/GameManager.cpp
-    core/SaveManager.cpp core/AuthManager.cpp
+    core/SaveManager.cpp core/AuthManager.cpp core/BugHunt.cpp
 )
 target_include_directories(pg_core PUBLIC ${CMAKE_SOURCE_DIR})
 
@@ -35,6 +35,7 @@ add_executable(PlantGame
     ui/AuthOverlay.h ui/AuthOverlay.cpp
     ui/ShopOverlay.h ui/ShopOverlay.cpp
     ui/BagOverlay.h ui/BagOverlay.cpp ui/PauseOverlay.h ui/PauseOverlay.cpp ui/BackgroundThemes.h
+    ui/BugHuntOverlay.h ui/BugHuntOverlay.cpp
 )
 
 # Nap anh + font vao Qt resource: ":/assets/..."
@@ -50,3 +51,6 @@ target_link_libraries(core_test PRIVATE pg_core)
 
 add_executable(game_test tests/test_game.cpp)
 target_link_libraries(game_test PRIVATE pg_core)
+
+add_executable(hunt_test tests/test_hunt.cpp)
+target_link_libraries(hunt_test PRIVATE pg_core)

@@ -213,6 +213,23 @@ int main() {
         fs::remove_all(dir);
     }
 
+    std::printf("== T10: phan thuong cho UI (takeRewards) ==\n");
+    {
+        Player p("kim");
+        p.addXp(35);   // du de len level 2
+        std::vector<LevelReward> r = p.takeRewards();
+        CHECK(r.size() == 1 && r[0].level == 2, "len level 2: co 1 phan thuong de UI bao");
+        CHECK(p.takeRewards().empty(), "lay xong thi het, khong bao hai lan");
+
+        Player q("lan");
+        q.inventory().add("seed_radish");
+        q.plantSeed(0, "radish");
+        q.garden().advanceAll(15);                     // cu cai chin sau 15 phut
+        HarvestResult h = q.harvest(0);
+        CHECK(h.success && q.garden().slot(0).empty(), "harvest qua Player: thu duoc va slot trong lai");
+        CHECK(q.takeRewards().empty(), "thu hoach 5 XP chua du len level: khong co phan thuong");
+    }
+
     std::printf("\n%s (%d that bai)\n", g_fail == 0 ? "TAT CA DAT" : "CO LOI", g_fail);
     return g_fail == 0 ? 0 : 1;
 }

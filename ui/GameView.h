@@ -45,9 +45,17 @@ public:
     void playWater();
     bool isWatering() const { return m_waterTimer.isActive(); }
 
+    // Hoạt ảnh bón phân (assets/effects/fertilize_fx.png: 8 khung vuông xếp ngang): bao phân nghiêng,
+    // hạt rơi xuống gốc cây, tia sáng bùng lên. Phát fertilizerLanded() đúng lúc hạt chạm đất
+    // (MainWindow bón phân thật), fertilizingFinished() khi xong. Thiếu ảnh => phát luôn cả 2 tín hiệu.
+    void playFertilize();
+    bool isFertilizing() const { return m_fertTimer.isActive(); }
+
 signals:
     void waterPoured();
     void wateringFinished();
+    void fertilizerLanded();
+    void fertilizingFinished();
     void plantClicked();            // bấm vào cây (hoặc chậu đang có cây)
     void emptyPotClicked();         // bấm vào chậu trống
     void pestClicked(int pestIndex);
@@ -91,4 +99,11 @@ private:
     QElapsedTimer m_waterClock;
     int  m_waterFrame = 0;
     bool m_waterPoured = false;
+
+    void tickFertilize();
+    QVector<QPixmap> m_fertFrames;       // cắt từ dải ảnh, nạp lần đầu khi bón
+    QTimer m_fertTimer;
+    QElapsedTimer m_fertClock;
+    int  m_fertFrame = 0;
+    bool m_fertLanded = false;
 };

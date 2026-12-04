@@ -42,6 +42,7 @@ bool SaveManager::save(const Player& p, const std::string& path) {
         for (const Pest& pe : st.pests) f << ' ' << pe.x << ' ' << pe.y;
         f << "\n";
     }
+    f << "hunt " << p.huntReadyAt() << ' ' << p.bugsCaught() << "\n";   // them sau nay: file cu khong co dong nay
     return f.good();
 }
 
@@ -94,6 +95,14 @@ bool SaveManager::load(Player& p, const std::string& path) {
         for (Pest& pe : st.pests) if (!(f >> pe.x >> pe.y)) return false;
     }
 
+    // Phan mo rong (tuy chon): file cu khong co thi giu mac dinh
+    Timestamp huntReadyAt = 0;
+    int bugsCaught = 0;
+    std::string extra;
+    if (f >> extra && extra == "hunt") {
+        if (!(f >> huntReadyAt >> bugsCaught)) { huntReadyAt = 0; bugsCaught = 0; }
+    }
+
     // Moi thu doc duoc -> moi ap dung vao Player (khong de Player o trang thai nua voi)
     p.setUsername(username);
     p.setCoins(coins);
@@ -101,6 +110,8 @@ bool SaveManager::load(Player& p, const std::string& path) {
     p.progress().xp = xp;
     p.setBackground(dec(background));
     p.setLastLogout(lastLogout);
+    p.setHuntReadyAt(huntReadyAt);
+    p.setBugsCaught(bugsCaught);
     p.inventory().clear();
     for (const auto& [id, n] : inv) p.inventory().add(id, n);
     p.garden().setUnlockedCount(unlocked);

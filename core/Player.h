@@ -1,7 +1,9 @@
 #pragma once
 #include <string>
+#include <utility>
 #include <vector>
 #include "Common.h"
+#include "BugHunt.h"
 #include "Garden.h"
 #include "Inventory.h"
 #include "LevelSystem.h"
@@ -23,6 +25,10 @@ public:
     const Progress& progress() const { return progress_; }
     Progress&       progress()       { return progress_; }
     std::vector<LevelReward> addXp(int xp);       // cong XP, nhan thuong khi len level
+
+    // Phan thuong len level sinh ra boi cac hanh dong (thu hoach, tuoi, go sau...) ma UI chua bao cho nguoi choi.
+    // Lay 1 lan: goi xong thi danh sach rong lai (UI goi sau moi hanh dong de hien "Level up!").
+    std::vector<LevelReward> takeRewards() { return std::exchange(pendingRewards_, {}); }
 
     Inventory&       inventory()       { return inventory_; }
     const Inventory& inventory() const { return inventory_; }
@@ -48,6 +54,15 @@ public:
     Timestamp lastLogout() const { return lastLogout_; }
     void setLastLogout(Timestamp t) { lastLogout_ = t; }
 
+    // ---- Mini-game Bat sau ----
+    bool      canHunt(Timestamp now) const { return secondsUntilHunt(now) == 0; }
+    Timestamp secondsUntilHunt(Timestamp now) const;                  // 0 neu choi duoc ngay
+    std::vector<LevelReward> claimHunt(const HuntResult& r, Timestamp now);   // cong coins + XP, bat dau cho
+    Timestamp huntReadyAt() const { return huntReadyAt_; }
+    void      setHuntReadyAt(Timestamp t) { huntReadyAt_ = t; }       // dung khi nap file
+    int       bugsCaught() const { return bugsCaught_; }
+    void      setBugsCaught(int n) { bugsCaught_ = n; }
+
 private:
     bool validSlot(int slot) const { return slot >= 0 && slot < garden_.unlockedCount(); }
 
@@ -58,6 +73,9 @@ private:
     Garden      garden_;
     std::string backgroundId_ = "bg_default";
     Timestamp   lastLogout_ = 0;
+    Timestamp   huntReadyAt_ = 0;   // gio that (giay): sau moc nay moi duoc choi Bat sau
+    int         bugsCaught_ = 0;    // tong so sau da bat (de sau nay lam thanh tich / suu tam)
+    std::vector<LevelReward> pendingRewards_;     // xem takeRewards()
 };
 
 } // namespace pg

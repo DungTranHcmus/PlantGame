@@ -16,6 +16,8 @@ GameView::GameView(const QString& backgroundPath, QWidget* parent) : QWidget(par
     setMinimumSize(480, 270);
     m_waterTimer.setInterval(33);                          // ~30 khung/giây
     connect(&m_waterTimer, &QTimer::timeout, this, &GameView::tickWater);
+    m_fertTimer.setInterval(33);
+    connect(&m_fertTimer, &QTimer::timeout, this, &GameView::tickFertilize);
 }
 
 // ---- Hoạt ảnh tưới nước ----
@@ -73,6 +75,64 @@ void GameView::tickWater() {
     if (!m_waterPoured && idx >= kWaterPourStep) {
         m_waterPoured = true;
         emit waterPoured();
+    }
+    update();
+}
+
+// ---- Hoạt ảnh bón phân ----
+namespace {
+struct FertStep { int frame; int ms; };
+// 0 bao nhỏ hiện ra -> 1 bao thẳng -> 2 nghiêng -> 3 hạt đầu tiên -> 4 dòng hạt -> 5 hạt chạm đất -> 6 tia sáng -> 7 tan dần
+const FertStep kFertSteps[] = {
+    {0, 160}, {1, 160}, {2, 180}, {3, 180}, {4, 200}, {5, 220}, {6, 230}, {7, 230},   // tổng 1560 ms, bằng hoạt ảnh tưới nước
+};
+constexpr int    kFertLandStep = 5;        // bước hạt chạm đất: lúc này mới cộng phân thật
+constexpr int    kFertFrames = 8;
+// Mỗi khung vuông: gốc cây ứng với điểm (giữa, 70% chiều cao) của khung; khung rộng = kFertScale x cạnh sprite cây
+constexpr double kFertGroundY = 0.70;
+constexpr double kFertScale = 2.0;
+}
+
+void GameView::playFertilize() {
+    if (m_fertTimer.isActive()) return;
+    if (m_fertFrames.isEmpty()) {
+        const QPixmap strip(QStringLiteral(":/assets/effects/fertilize_fx.png"));
+        const int h = strip.height();
+        if (!strip.isNull() && h > 0 && strip.width() == h * kFertFrames) {
+            for (int i = 0; i < kFertFrames; ++i) m_fertFrames.push_back(strip.copy(i * h, 0, h, h));
+        }
+    }
+    if (m_fertFrames.size() != kFertFrames) {      // chưa có ảnh: không hoạt ảnh, vẫn bón được
+        m_fertFrames.clear();
+        emit fertilizerLanded();
+        emit fertilizingFinished();
+        return;
+    }
+    m_fertLanded = false;
+    m_fertFrame = kFertSteps[0].frame;
+    m_fertClock.start();
+    m_fertTimer.start();
+    update();
+}
+
+void GameView::tickFertilize() {
+    const qint64 t = m_fertClock.elapsed();
+    qint64 acc = 0;
+    int idx = -1;
+    for (int i = 0; i < int(std::size(kFertSteps)); ++i) {
+        acc += kFertSteps[i].ms;
+        if (t < acc) { idx = i; break; }
+    }
+    if (idx < 0) {                                 // hết hoạt ảnh
+        m_fertTimer.stop();
+        update();
+        emit fertilizingFinished();
+        return;
+    }
+    m_fertFrame = kFertSteps[idx].frame;
+    if (!m_fertLanded && idx >= kFertLandStep) {
+        m_fertLanded = true;
+        emit fertilizerLanded();
     }
     update();
 }
@@ -241,6 +301,14 @@ void GameView::paintEvent(QPaintEvent*) {
         p.setRenderHint(QPainter::SmoothPixmapTransform, true);    // sprite đã lấy mẫu mịn, không cần nearest
         p.drawPixmap(QRectF(land.x() - kWaterLandX * s, land.y() - kWaterLandY * s,
                             f.width() * s, f.height() * s), f, QRectF(f.rect()));
+    }
+
+    // Hiệu ứng bón phân: vẽ đè lên cây, khung căn theo gốc cây
+    if (m_fertTimer.isActive() && m_fertFrame < m_fertFrames.size()) {
+        const double side = sr.width() * kFertScale;
+        const QRectF dst(sr.center().x() - side / 2, sr.bottom() - side * kFertGroundY, side, side);
+        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        p.drawPixmap(dst, m_fertFrames[m_fertFrame], QRectF(m_fertFrames[m_fertFrame].rect()));
     }
 }
 

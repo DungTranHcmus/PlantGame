@@ -44,4 +44,18 @@ constexpr double kPestDamagePerMin     = 1.0;    // -1%/phut moi con
 constexpr double kPestRespawnMin       = 10.0;   // bo mac thi 10 phut them 1 con
 constexpr int    kPestRemoveXp         = 2;
 
+// --- Mini-game Bat sau (Bug Hunt) ---
+constexpr double kHuntDurationSec   = 30.0;   // thoi luong mot van
+constexpr double kHuntCooldownSec   = 120.0;  // phai cho 2 phut (gio that) moi choi lai
+constexpr double kHuntFieldW        = 1.6;    // san ao 1.6 x 1.0 (ti le 16:10)
+constexpr double kHuntFieldH        = 1.0;
+constexpr double kHuntHitSlack      = 1.25;   // vung bam rong hon than sau 25%
+constexpr int    kHuntMaxBugs       = 6;      // toi da so sau cung luc tren san
+constexpr int    kHuntLadybugPenalty= -3;     // bam nham bo rua
+constexpr int    kHuntComboPerLevel = 5;      // moi 5 con lien tiep tang 1 bac he so
+constexpr int    kHuntMaxMultiplier = 3;
+constexpr int    kHuntCoinsPerPoint = 1;
+constexpr int    kHuntMaxCoins      = 150;    // tran thuong coins moi van
+constexpr int    kHuntBugsPerXp     = 3;      // cu 3 con bat duoc = 1 XP (+1 XP moi sau vang)
+
 } // namespace pg::cfg

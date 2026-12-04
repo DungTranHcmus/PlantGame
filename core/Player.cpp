@@ -1,4 +1,5 @@
 #include "Player.h"
+#include <algorithm>
 #include "PlantFactory.h"
 
 namespace pg {
@@ -20,7 +21,21 @@ std::vector<LevelReward> Player::addXp(int xp) {
         coins_ += r.coins;
         if (!r.itemId.empty()) inventory_.add(r.itemId);
     }
+    pendingRewards_.insert(pendingRewards_.end(), rewards.begin(), rewards.end());
     return rewards;
+}
+
+Timestamp Player::secondsUntilHunt(Timestamp now) const {
+    const Timestamp left = huntReadyAt_ - now;
+    // chan dong ho may bi chinh lui: khong bao gio phai cho qua mot chu ky cooldown
+    return std::clamp<Timestamp>(left, 0, static_cast<Timestamp>(cfg::kHuntCooldownSec));
+}
+
+std::vector<LevelReward> Player::claimHunt(const HuntResult& r, Timestamp now) {
+    coins_ += r.coins;
+    bugsCaught_ += r.caught;
+    huntReadyAt_ = now + static_cast<Timestamp>(cfg::kHuntCooldownSec);
+    return addXp(r.xp);                              // addXp cung ghi vao pendingRewards_ (xem takeRewards)
 }
 
 bool Player::buyNextSlot() {
