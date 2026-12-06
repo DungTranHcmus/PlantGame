@@ -15,6 +15,7 @@ public:
     explicit QuestBar(QWidget* parent = nullptr);
 
     void setQuests(const pg::DailyQuests& quests);   // goi moi lan refresh (re)
+    void setUiScale(double s);                       // chu/vien theo he so co gian cua cua so (xem UiScale.h)
 
 signals:
     void clicked();

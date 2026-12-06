@@ -34,7 +34,7 @@ add_executable(PlantGame
     ui/GameScreen.h ui/GameScreen.cpp
     ui/AuthOverlay.h ui/AuthOverlay.cpp
     ui/ShopOverlay.h ui/ShopOverlay.cpp
-    ui/BagOverlay.h ui/BagOverlay.cpp ui/PauseOverlay.h ui/PauseOverlay.cpp ui/BackgroundThemes.h
+    ui/BagOverlay.h ui/BagOverlay.cpp ui/PauseOverlay.h ui/PauseOverlay.cpp ui/BackgroundThemes.h ui/UiScale.h
     ui/QuestCommon.h ui/QuestCommon.cpp
     ui/QuestBar.h ui/QuestBar.cpp
     ui/QuestOverlay.h ui/QuestOverlay.cpp

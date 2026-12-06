@@ -3,6 +3,7 @@
 #include <QLabel>
 #include <QMouseEvent>
 #include "QuestCommon.h"
+#include "UiScale.h"
 
 namespace ui {
 namespace {
@@ -63,6 +64,10 @@ QuestBar::QuestBar(QWidget* parent) : QFrame(parent) {
 
     // Chu/anh khong nhan chuot: bam dau tren thanh cung tinh la bam thanh
     for (QLabel* l : {icon, title, m_badge, m_reset}) l->setAttribute(Qt::WA_TransparentForMouseEvents);
+}
+
+void QuestBar::setUiScale(double s) {
+    setStyleSheet(scaleQss(QString::fromUtf8(kStyle), s));
 }
 
 void QuestBar::setQuests(const pg::DailyQuests& quests) {

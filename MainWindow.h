@@ -29,9 +29,13 @@ class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(QWidget* parent = nullptr);
 
+    void setFullMode(bool on);                   // toàn màn hình thật (không viền, che cả taskbar) / cửa sổ thường
+    bool fullMode() const { return m_fullMode; }
+
 protected:
     void closeEvent(QCloseEvent* e) override;
-    void keyPressEvent(QKeyEvent* e) override;   // Esc ở màn chơi = mở Pause
+    void keyPressEvent(QKeyEvent* e) override;   // Esc ở màn chơi = mở Pause, F11 = bật/tắt toàn màn hình
+    void resizeEvent(QResizeEvent* e) override;  // đổi cỡ cửa sổ => co giãn HUD
 
 private:
     // tài khoản / phiên chơi
@@ -41,6 +45,7 @@ private:
     void logout();
     void openPause();                            // nút Menu / phím Esc: tạm dừng game + hiện màn Pause
     void closePause();
+    void applyUiScale();                         // co giãn HUD (chữ, thẻ, nút, icon) theo cỡ cửa sổ
     void applyTheme(const std::string& bgId);   // đổi nền màn chọn slot + màn chơi (+ login nếu đang chơi)
     void exitGame();                             // hỏi lại rồi thoát (closeEvent tự lưu)
     void openShop();
@@ -115,6 +120,11 @@ private:
     ui::ShopOverlay* m_shop = nullptr;
     ui::BagOverlay*  m_bag = nullptr;
     GameView*        m_view = nullptr;
+    QString          m_baseQss;               // stylesheet gốc (hệ số 1.0), co giãn lại mỗi khi đổi cỡ cửa sổ
+    double           m_uiScale = 0.0;
+    bool             m_fullMode = false;
+    QRect            m_normalGeom;            // vị trí/kích thước cửa sổ thường trước khi vào toàn màn hình
+    bool             m_wasMaximized = false;  // trước khi vào toàn màn hình, cửa sổ đang phóng to tối đa?
     GameView*        m_loginView = nullptr;   // nền màn đăng nhập (đổi theo bộ nền đã dùng gần nhất)
     QStackedLayout*  m_stack = nullptr;       // các cảnh: login / chọn slot / màn chơi (mỗi lúc hiện 1 cảnh)
     QStackedLayout*  m_playStack = nullptr;   // trong màn chơi: HUD + Shop + Bag chồng lên nhau

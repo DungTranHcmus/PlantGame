@@ -25,6 +25,8 @@
 #include <QPixmap>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QResizeEvent>
+#include <QScreen>
 #include <QSettings>
 #include <QStackedLayout>
 #include <QStandardPaths>
@@ -49,6 +51,7 @@
 #include "ui/ShopOverlay.h"
 #include "ui/SlotSelectScreen.h"
 #include "ui/TransitionOverlay.h"
+#include "ui/UiScale.h"
 
 namespace {
 
@@ -112,6 +115,8 @@ void setIconOnly(QPushButton* b, const QString& file, int px, const QString& tip
     b->setText(QString());
     b->setIcon(QIcon(pm));
     b->setIconSize(QSize(px, px));
+    b->setProperty("pxIconFile", file);       // để applyUiScale dựng lại icon đúng cỡ mới
+    b->setProperty("pxIconPx", px);
 }
 
 // Nút giữ chữ, thêm icon đứng trước chữ
@@ -120,6 +125,8 @@ void addButtonIcon(QPushButton* b, const QString& file, int px) {
     if (pm.isNull()) return;
     b->setIcon(QIcon(pm));
     b->setIconSize(QSize(px, px));
+    b->setProperty("pxIconFile", file);
+    b->setProperty("pxIconPx", px);
 }
 
 // Một dòng "[icon] Nhãn  [thanh]" cho thẻ chỉ số
@@ -132,6 +139,8 @@ QWidget* statRow(const QString& text, QProgressBar* bar, const QString& iconFile
         auto* icon = new QLabel;
         icon->setFixedSize(24, 24);
         icon->setPixmap(pixelPixmap(iconFile, 24));
+        icon->setProperty("pxIconFile", iconFile);
+        icon->setProperty("pxIconPx", 24);
         row->addWidget(icon);
     }
     auto* label = new QLabel(text);
@@ -304,7 +313,7 @@ MainWindow::MainWindow(QWidget* parent)
     connect(m_pause, &ui::PauseOverlay::logoutRequested, this, [this] { closePause(); logout(); });
     connect(m_pause, &ui::PauseOverlay::exitRequested,   this, &MainWindow::exitGame);
     connect(m_pause, &ui::PauseOverlay::fullscreenToggled, this, [this](bool on) {
-        if (on) showFullScreen(); else showNormal();
+        setFullMode(on);
     });
     // Thanh Music (0..100) -> âm lượng nhạc nền. Đổi theo thang log cho cảm giác to/nhỏ đều tay.
     auto setMusicVolume = [this](int percent) {
@@ -337,7 +346,7 @@ MainWindow::MainWindow(QWidget* parent)
         doFertilize();
     });
 
-    setStyleSheet(R"(
+    m_baseQss = QString::fromUtf8(R"(
         GameView QLabel { font-size: 14px; color: #2e5d46; }
         QFrame#card {
             background: rgba(200, 236, 214, 235);
@@ -409,6 +418,8 @@ MainWindow::MainWindow(QWidget* parent)
         QProgressBar#achBar::chunk      { background: #e3b43c; }
         QComboBox { font-size: 13px; padding: 2px 8px; }
     )");
+    setStyleSheet(m_baseQss);
+    applyUiScale();                    // ghi nhận kích thước gốc của HUD (hệ số 1.0 lúc mới dựng)
 
     // Thông báo tự về lời nhắc mặc định sau 6 giây
     m_messageTimer.setSingleShot(true);
@@ -467,6 +478,8 @@ QWidget* MainWindow::buildCoinCard() {
     auto* coinIcon = new QLabel;
     coinIcon->setFixedSize(28, 28);
     coinIcon->setPixmap(pixelPixmap("quest/quest_coins.png", 28));
+    coinIcon->setProperty("pxIconFile", "quest/quest_coins.png");
+    coinIcon->setProperty("pxIconPx", 28);
     coinIcon->setToolTip("Coins");
     m_coinLabel = new QLabel;
     m_coinLabel->setObjectName("coins");
@@ -1227,7 +1240,7 @@ void MainWindow::applyTheme(const std::string& bgId) {
 void MainWindow::openPause() {
     if (!m_inGame || m_paused) return;
     m_paused = true;                                // onTick bỏ qua thời gian trôi trong lúc Pause
-    m_pause->open(isFullScreen());
+    m_pause->open(m_fullMode);
     m_pause->show();
     m_playStack->setCurrentWidget(m_pause);         // nằm trên màn chơi (StackAll)
     m_pause->setFocus();                            // để Esc tiếp tục được game
@@ -1248,6 +1261,10 @@ void MainWindow::exitGame() {
 }
 
 void MainWindow::keyPressEvent(QKeyEvent* e) {
+    if (e->key() == Qt::Key_F11) {                  // bật/tắt toàn màn hình ở mọi màn
+        setFullMode(!m_fullMode);
+        return;
+    }
     // Esc khi đang chơi (không có Shop/Bag/Pause che, không đang chuyển cảnh) = mở Pause
     if (e->key() == Qt::Key_Escape && m_inGame && !m_transition->isRunning() &&
         m_stack->currentIndex() == kScenePlay && m_playStack->currentIndex() == 0) {
@@ -1255,6 +1272,89 @@ void MainWindow::keyPressEvent(QKeyEvent* e) {
         return;
     }
     QMainWindow::keyPressEvent(e);
+}
+
+// Toàn màn hình = cửa sổ không viền phủ đúng kích thước màn hình (screen()->geometry() gồm cả vùng taskbar).
+// Không dùng showFullScreen() vì trên Windows nó có lúc vẫn để lại thanh tiêu đề (—, ▢, X) và taskbar.
+void MainWindow::setFullMode(bool on) {
+    if (on == m_fullMode && isVisible()) return;
+    if (on) {
+        if (!m_fullMode) {                          // nhớ trạng thái để F11 lần nữa quay về đúng như cũ
+            m_wasMaximized = isMaximized();
+            m_normalGeom = m_wasMaximized ? normalGeometry() : geometry();
+        }
+        setWindowFlag(Qt::FramelessWindowHint, true);
+        setGeometry(screen()->geometry());
+        show();                                     // setWindowFlag ẩn cửa sổ nên phải show lại
+        raise();
+        activateWindow();
+    } else {
+        setWindowFlag(Qt::FramelessWindowHint, false);
+        if (m_normalGeom.isValid()) setGeometry(m_normalGeom);
+        if (m_wasMaximized) showMaximized(); else showNormal();
+    }
+    m_fullMode = on;
+}
+
+void MainWindow::resizeEvent(QResizeEvent* e) {
+    QMainWindow::resizeEvent(e);
+    applyUiScale();
+}
+
+// Co giãn HUD theo cỡ cửa sổ (1024x640 = 1.0). Làm một lượt trên cây widget của màn chơi:
+//  - stylesheet: nhân mọi "NNpx" (chữ, viền, bo góc, padding)
+//  - widget cố định kích thước: nhân từ kích thước gốc (nhớ trong property, nên không bị nhân dồn)
+//  - layout: lề + khoảng cách; icon pixel: dựng lại từ ảnh 32px đúng cỡ mới (nearest, giữ nét)
+// Overlay (Shop, Bag, Pause, Quest...) không nằm trong cây HUD nên không bị ảnh hưởng.
+void MainWindow::applyUiScale() {
+    if (!m_view) return;
+    const double s = ui::uiScaleFor(width(), height());
+    if (std::abs(s - m_uiScale) < 0.01) return;
+    m_uiScale = s;
+
+    setStyleSheet(ui::scaleQss(m_baseQss, s));
+    if (m_questBar) m_questBar->setUiScale(s);
+
+    auto base = [](QObject* o, const char* key, int current) {
+        const QVariant v = o->property(key);
+        if (v.isValid()) return v.toInt();
+        o->setProperty(key, current);
+        return current;
+    };
+    auto fixedLen = [](int mn, int mx) { return mn == mx && mx > 0 && mx < QWIDGETSIZE_MAX; };
+
+    const auto widgets = m_view->findChildren<QWidget*>();
+    for (QWidget* w : widgets) {
+        const QSize mn = w->minimumSize(), mx = w->maximumSize();
+        if (fixedLen(mn.width(), mx.width()))   w->setFixedWidth(ui::scaled(base(w, "uiBaseW", mx.width()), s));
+        if (fixedLen(mn.height(), mx.height())) w->setFixedHeight(ui::scaled(base(w, "uiBaseH", mx.height()), s));
+
+        const QString file = w->property("pxIconFile").toString();
+        if (!file.isEmpty()) {                       // icon pixel-art: dựng lại đúng cỡ mới
+            const int px = ui::scaled(w->property("pxIconPx").toInt(), s);
+            const QPixmap pm = pixelPixmap(file, px);
+            if (auto* lbl = qobject_cast<QLabel*>(w)) {
+                lbl->setPixmap(pm);
+            } else if (auto* btn = qobject_cast<QPushButton*>(w)) {
+                btn->setIcon(QIcon(pm));
+                btn->setIconSize(QSize(px, px));
+            }
+        }
+    }
+
+    auto scaleLayout = [&](QLayout* l) {
+        const QMargins m = l->contentsMargins();
+        l->setContentsMargins(ui::scaled(base(l, "uiML", m.left()), s),  ui::scaled(base(l, "uiMT", m.top()), s),
+                              ui::scaled(base(l, "uiMR", m.right()), s), ui::scaled(base(l, "uiMB", m.bottom()), s));
+        if (auto* g = qobject_cast<QGridLayout*>(l)) {
+            if (g->horizontalSpacing() >= 0) g->setHorizontalSpacing(ui::scaled(base(g, "uiSH", g->horizontalSpacing()), s));
+            if (g->verticalSpacing() >= 0)   g->setVerticalSpacing(ui::scaled(base(g, "uiSV", g->verticalSpacing()), s));
+        } else if (l->spacing() >= 0) {
+            l->setSpacing(ui::scaled(base(l, "uiSp", l->spacing()), s));
+        }
+    };
+    if (m_view->layout()) scaleLayout(m_view->layout());
+    for (QLayout* l : m_view->findChildren<QLayout*>()) scaleLayout(l);
 }
 
 bool MainWindow::saveProgress() {
