@@ -96,12 +96,44 @@ QProgressBar* makeBar(const QString& name) {
     return b;
 }
 
-// Một dòng "Nhãn  [thanh]" cho thẻ chỉ số
-QWidget* statRow(const QString& text, QProgressBar* bar) {
+// Icon pixel-art 32x32 trong assets/ui/<file> (vd. "icons/ui_bag.png"); co về px bằng nearest để giữ nét.
+// Thiếu ảnh => QPixmap rỗng (nơi gọi tự quay về chữ).
+QPixmap pixelPixmap(const QString& file, int px) {
+    const QPixmap pm(QStringLiteral(":/assets/ui/%1").arg(file));
+    if (pm.isNull() || pm.width() == px) return pm;
+    return pm.scaled(px, px, Qt::KeepAspectRatio, Qt::FastTransformation);
+}
+
+// Nút chỉ có icon (kèm tooltip). Thiếu ảnh => giữ nguyên chữ trên nút.
+void setIconOnly(QPushButton* b, const QString& file, int px, const QString& tip) {
+    b->setToolTip(tip);
+    const QPixmap pm = pixelPixmap(file, px);
+    if (pm.isNull()) return;
+    b->setText(QString());
+    b->setIcon(QIcon(pm));
+    b->setIconSize(QSize(px, px));
+}
+
+// Nút giữ chữ, thêm icon đứng trước chữ
+void addButtonIcon(QPushButton* b, const QString& file, int px) {
+    const QPixmap pm = pixelPixmap(file, px);
+    if (pm.isNull()) return;
+    b->setIcon(QIcon(pm));
+    b->setIconSize(QSize(px, px));
+}
+
+// Một dòng "[icon] Nhãn  [thanh]" cho thẻ chỉ số
+QWidget* statRow(const QString& text, QProgressBar* bar, const QString& iconFile = {}) {
     auto* w = new QWidget;
     auto* row = new QHBoxLayout(w);
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(8);
+    if (!iconFile.isEmpty()) {
+        auto* icon = new QLabel;
+        icon->setFixedSize(24, 24);
+        icon->setPixmap(pixelPixmap(iconFile, 24));
+        row->addWidget(icon);
+    }
     auto* label = new QLabel(text);
     label->setObjectName("statLabel");
     label->setFixedWidth(64);
@@ -430,9 +462,17 @@ QWidget* MainWindow::buildProfileCard() {
 QWidget* MainWindow::buildCoinCard() {
     Card c = makeCard();
     c.frame->setFixedWidth(150);
+    auto* row = new QHBoxLayout;
+    row->setSpacing(8);
+    auto* coinIcon = new QLabel;
+    coinIcon->setFixedSize(28, 28);
+    coinIcon->setPixmap(pixelPixmap("quest/quest_coins.png", 28));
+    coinIcon->setToolTip("Coins");
     m_coinLabel = new QLabel;
     m_coinLabel->setObjectName("coins");
-    c.body->addWidget(m_coinLabel);
+    row->addWidget(coinIcon);
+    row->addWidget(m_coinLabel, 1);
+    c.body->addLayout(row);
     return c.frame;
 }
 
@@ -440,7 +480,7 @@ QWidget* MainWindow::buildHealthCard() {
     Card c = makeCard();
     c.frame->setFixedWidth(300);
     m_healthBar = makeBar("healthBar");
-    c.body->addWidget(statRow("Health", m_healthBar));
+    c.body->addWidget(statRow("Health", m_healthBar, "icons/ui_health.png"));
     return c.frame;
 }
 
@@ -462,9 +502,9 @@ QWidget* MainWindow::buildStatsCard() {
 
     c.body->addWidget(m_plantTitle);
     c.body->addWidget(m_plantInfo);
-    c.body->addWidget(statRow("Water", m_waterBar));
-    c.body->addWidget(statRow("Nutrient", m_nutrientBar));
-    c.body->addWidget(statRow("Growth", m_growthBar));
+    c.body->addWidget(statRow("Water", m_waterBar, "quest/quest_water.png"));
+    c.body->addWidget(statRow("Nutrient", m_nutrientBar, "icons/ui_nutrient.png"));
+    c.body->addWidget(statRow("Growth", m_growthBar, "icons/ui_growth.png"));
     return c.frame;
 }
 
@@ -492,9 +532,16 @@ QWidget* MainWindow::buildToolsCard() {
     row->addWidget(m_speedBox);
     c.body->addLayout(row);
 
-    m_huntBtn = new QPushButton("Bug Hunt");
+    m_huntBtn = new QPushButton("Bug Hunt");          // chữ chỉ hiện khi thiếu ảnh icon
+    m_huntBtn->setObjectName("iconBtn");
+    m_huntBtn->setFixedSize(48, 44);
+    setIconOnly(m_huntBtn, "icons/ui_minigame.png", 32, "Bug Hunt");
     connect(m_huntBtn, &QPushButton::clicked, this, &MainWindow::openHunt);
-    c.body->addWidget(m_huntBtn);
+    auto* huntRow = new QHBoxLayout;
+    huntRow->addStretch(1);
+    huntRow->addWidget(m_huntBtn);
+    huntRow->addStretch(1);
+    c.body->addLayout(huntRow);
     return c.frame;
 }
 
@@ -510,19 +557,24 @@ QWidget* MainWindow::buildIconBar() {
     auto* row = new QHBoxLayout;
     row->setSpacing(8);
 
-    struct IconDef { const char* text; const char* message; };
+    struct IconDef { const char* text; const char* message; const char* icon; };   // icon rỗng = nút chữ
     const IconDef defs[] = {
-        {"Slots", ""},                         // quay lại màn chọn chậu
-        {"Shop",  "Shop is coming soon."},
-        {"Bag",   "Bag is coming soon."},
-        {"Decor", "Decorate is coming soon."},
-        {"Menu",  "Settings are coming soon."},
+        {"Slots", "",                          "icons/ui_slots.png"},   // quay lại màn chọn chậu
+        {"Shop",  "Shop is coming soon.",      "icons/ui_shop.png"},
+        {"Bag",   "Bag is coming soon.",       "icons/ui_bag.png"},
+        {"Decor", "Decorate is coming soon.",  ""},                     // chưa có icon: giữ chữ
+        {"Menu",  "Settings are coming soon.", "icons/ui_menu.png"},
     };
     for (const IconDef& d : defs) {
         auto* b = new QPushButton(d.text);
         b->setObjectName("iconBtn");
-        b->setFixedSize(56, 44);
         const QString msg = d.message;
+        if (*d.icon) {
+            b->setFixedSize(48, 44);                          // vừa icon 32px
+            setIconOnly(b, d.icon, 32, d.text);
+        } else {
+            b->setFixedSize(56, 44);
+        }
         if (QString(d.text) == "Menu")
             connect(b, &QPushButton::clicked, this, &MainWindow::openPause);
         else if (QString(d.text) == "Slots")
@@ -572,8 +624,11 @@ QWidget* MainWindow::buildActionRow() {
     connect(m_fertilizeBtn, &QPushButton::clicked, this, &MainWindow::doFertilize);
     connect(m_harvestBtn, &QPushButton::clicked, this, &MainWindow::doHarvest);
 
+    addButtonIcon(m_waterBtn,     "quest/quest_water.png",     24);
+    addButtonIcon(m_fertilizeBtn, "quest/quest_fertilize.png", 24);
+    addButtonIcon(m_harvestBtn,   "icons/ui_harvest.png",      24);
     for (QPushButton* b : {m_waterBtn, m_fertilizeBtn, m_harvestBtn}) {
-        b->setFixedSize(124, 56);       // thấp hơn một chút để không che đáy chậu trên ảnh nền
+        b->setFixedSize(140, 56);       // thấp hơn một chút để không che đáy chậu trên ảnh nền; rộng thêm chỗ cho icon
         row->addWidget(b);
     }
     return holder;
@@ -1260,7 +1315,7 @@ void MainWindow::refresh() {
         m_xpBar->setValue(pr.xp);
         m_xpBar->setFormat("%v / %m XP");
     }
-    m_coinLabel->setText(QString("Coins: %1").arg(m_player.coins()));
+    m_coinLabel->setText(QString::number(m_player.coins()));   // icon đồng xu đứng trước, tooltip "Coins"
 
     applyPotSkin();                                            // chậu theo skin đang trang bị
     if (m_view)       m_view->setPlant(selectedPlant());       // vẽ cây trong chậu
