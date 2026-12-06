@@ -1,9 +1,11 @@
 #pragma once
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
 #include "Common.h"
 #include "BugHunt.h"
+#include "DailyQuests.h"
 #include "Garden.h"
 #include "Inventory.h"
 #include "LevelSystem.h"
@@ -54,6 +56,12 @@ public:
     Timestamp lastLogout() const { return lastLogout_; }
     void setLastLogout(Timestamp t) { lastLogout_ = t; }
 
+    // ---- Nhiem vu hang ngay ----
+    const DailyQuests& quests() const { return quests_; }
+    DailyQuests&       quests()       { return quests_; }                    // SaveManager dung khi nap file
+    bool refreshQuests(int dayKey, std::mt19937& rng) { return quests_.refresh(dayKey, rng); }   // true: ngay moi
+    bool claimQuest(int index, QuestReward& out);                            // cong coins + XP (level up xem takeRewards)
+
     // ---- Mini-game Bat sau ----
     bool      canHunt(Timestamp now) const { return secondsUntilHunt(now) == 0; }
     Timestamp secondsUntilHunt(Timestamp now) const;                  // 0 neu choi duoc ngay
@@ -75,6 +83,7 @@ private:
     Timestamp   lastLogout_ = 0;
     Timestamp   huntReadyAt_ = 0;   // gio that (giay): sau moc nay moi duoc choi Bat sau
     int         bugsCaught_ = 0;    // tong so sau da bat (de sau nay lam thanh tich / suu tam)
+    DailyQuests quests_;
     std::vector<LevelReward> pendingRewards_;     // xem takeRewards()
 };
 

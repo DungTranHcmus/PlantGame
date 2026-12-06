@@ -2,16 +2,26 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QCursor>
+#include <QDate>
+#include <QDialog>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFrame>
 #include <QKeyEvent>
+#include <QLineEdit>
 #include <QGridLayout>
+#include <QIcon>
+#include <QImage>
+#include <QImageReader>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPolygonF>
 #include <QPixmap>
 #include <QProgressBar>
 #include <QPushButton>
@@ -20,6 +30,7 @@
 #include <QStandardPaths>
 #include <QVBoxLayout>
 #include <cmath>
+#include <vector>
 #include "core/GameManager.h"
 #include "core/PlantFactory.h"
 #include "core/PlantQuery.h"
@@ -31,6 +42,8 @@
 #include "ui/GameView.h"
 #include "ui/PauseOverlay.h"
 #include "ui/BugHuntOverlay.h"
+#include "ui/QuestBar.h"
+#include "ui/QuestOverlay.h"
 #include <QAudio>
 #include "ui/PotSkins.h"
 #include "ui/ShopOverlay.h"
@@ -43,6 +56,9 @@ constexpr const char* kFertilizerId = "fertilizer";
 constexpr int         kStartFertilizer = 3;   // tạm: khi chưa có Shop thì tặng sẵn vài bao phân
 constexpr const char* kDefaultTip = "Take care of your plants!";
 constexpr int         kSideCardWidth = 240;   // chiều rộng thẻ ở cột trái/phải
+
+// Khoá ngày theo GIỜ MÁY (đổi lúc 0h00): core/ không biết giờ nên MainWindow tính rồi đưa vào
+int todayKey() { return static_cast<int>(QDate::currentDate().toJulianDay()); }
 
 // Thư mục dữ liệu người dùng: <AppData>/PlantGame/accounts và /saves
 QString dataDir(const char* sub) {
@@ -105,6 +121,28 @@ QString stageName(pg::Stage s) {
     return {};
 }
 
+// Achievement: tiến độ lấy thẳng từ dữ liệu người chơi đã có (level, sâu đã bắt, số chậu đã mở),
+// đều chỉ tăng chứ không giảm nên không cần lưu thêm gì vào file save.
+struct Achievement {
+    const char* name;
+    const char* desc;
+    int         target;
+    int       (*value)(const pg::Player&);
+};
+
+const std::vector<Achievement>& achievements() {
+    static const std::vector<Achievement> list = {
+        {"Green Thumb",     "Reach level 5",       5,  [](const pg::Player& p) { return p.progress().level; }},
+        {"Master Gardener", "Reach level 10",      10, [](const pg::Player& p) { return p.progress().level; }},
+        {"Bug Catcher",     "Catch 10 bugs",       10, [](const pg::Player& p) { return p.bugsCaught(); }},
+        {"Bug Hunter",      "Catch 50 bugs",       50, [](const pg::Player& p) { return p.bugsCaught(); }},
+        {"Landowner",       "Unlock 3 pots",       3,  [](const pg::Player& p) { return p.garden().unlockedCount(); }},
+        {"Full Garden",     "Unlock all 5 pots",   pg::cfg::kMaxSlots,
+                                                       [](const pg::Player& p) { return p.garden().unlockedCount(); }},
+    };
+    return list;
+}
+
 } // namespace
 
 MainWindow::MainWindow(QWidget* parent)
@@ -159,6 +197,7 @@ MainWindow::MainWindow(QWidget* parent)
     topRight->setSpacing(8);
     topRight->addWidget(buildStatsCard());
     topRight->addWidget(buildToolsCard());
+    topRight->addWidget(buildQuestCard());
     topRight->addStretch(1);
     root->addLayout(topRight, 0, 2, Qt::AlignTop);
 
@@ -198,6 +237,9 @@ MainWindow::MainWindow(QWidget* parent)
     m_bag = new ui::BagOverlay(m_player, pg::GameManager::instance().shop());
     m_playStack->addWidget(m_bag);
     m_bag->hide();
+    m_questOverlay = new ui::QuestOverlay;
+    m_playStack->addWidget(m_questOverlay);
+    m_questOverlay->hide();
     m_pause = new ui::PauseOverlay;
     m_playStack->addWidget(m_pause);
     m_pause->hide();
@@ -248,6 +290,9 @@ MainWindow::MainWindow(QWidget* parent)
     connect(m_shop, &ui::ShopOverlay::equipPotRequested,        this, &MainWindow::equipPot);
     connect(m_shop, &ui::ShopOverlay::equipBackgroundRequested, this, &MainWindow::equipBackground);
 
+    connect(m_questOverlay, &ui::QuestOverlay::closeRequested, this, &MainWindow::closeQuests);
+    connect(m_questOverlay, &ui::QuestOverlay::claimClicked,   this, &MainWindow::claimQuest);
+
     connect(m_hunt, &ui::BugHuntOverlay::closeRequested,  this, &MainWindow::closeHunt);
     connect(m_hunt, &ui::BugHuntOverlay::rewardCollected, this, &MainWindow::onHuntReward);
 
@@ -270,9 +315,14 @@ MainWindow::MainWindow(QWidget* parent)
         QLabel#statLabel { font-size: 13px; }
         QLabel#hint, QLabel#message { font-size: 12px; }
         QLabel#coins  { font-size: 18px; font-weight: bold; color: #9a6b00; }
-        QLabel#avatar {
+        QPushButton#avatar {
             background: rgba(255, 255, 255, 170);
-            border: 2px solid #2e5d46; border-radius: 8px;
+            border: 2px solid #2e5d46; border-radius: 8px; padding: 0px;
+        }
+        QPushButton#avatar:hover { background: white; border-color: #e3b43c; }
+        QLabel#avatarPreview {
+            background: rgba(255, 255, 255, 200);
+            border: 3px solid #2e5d46; border-radius: 12px;
         }
 
         QPushButton {
@@ -286,6 +336,22 @@ MainWindow::MainWindow(QWidget* parent)
             background: #e8f8ee; color: #2e5d46; font-size: 12px; padding: 4px;
         }
         QPushButton#iconBtn:hover { background: #ffffff; }
+
+        QDialog#profileDlg { background: #e8f8ee; border: 3px solid #2e5d46; }
+        QLabel#profileTitle { font-size: 16px; font-weight: bold; color: #2e5d46; }
+        QLabel#profileName  { font-size: 22px; font-weight: bold; color: #1f3d2e; }
+        QPushButton#editNameBtn {
+            background: transparent; border: none; border-radius: 6px; padding: 0px;
+        }
+        QPushButton#editNameBtn:hover { background: rgba(46, 93, 70, 40); }
+        QPushButton#closeX {
+            background: transparent; color: #2e5d46; border: none;
+            font-size: 20px; padding: 0px;
+        }
+        QPushButton#closeX:hover { color: #c0392b; }
+        QPushButton#profileBtn { font-size: 15px; padding: 12px 14px; }
+        QPushButton#profileAchBtn { background: #e3b43c; color: #4a3200; font-size: 15px; padding: 12px 14px; }
+        QPushButton#profileAchBtn:hover { background: #f0c75a; }
 
         QPushButton#waterBtn     { background: #5fb3d9; }
         QPushButton#waterBtn:hover     { background: #79c4e6; }
@@ -308,6 +374,7 @@ MainWindow::MainWindow(QWidget* parent)
         QProgressBar#healthBar::chunk   { background: #e0636b; }
         QProgressBar#growthBar::chunk   { background: #8fcf5a; }
         QProgressBar#xpBar::chunk       { background: #e3b43c; }
+        QProgressBar#achBar::chunk      { background: #e3b43c; }
         QComboBox { font-size: 13px; padding: 2px 8px; }
     )");
 
@@ -331,17 +398,16 @@ QWidget* MainWindow::buildProfileCard() {
     auto* row = new QHBoxLayout;
     row->setSpacing(10);
 
-    // Avatar tạm: khung cuối của cây khởi đầu (thay bằng ảnh người chơi sau)
-    auto* avatar = new QLabel;
-    avatar->setObjectName("avatar");
-    avatar->setFixedSize(52, 52);
-    avatar->setAlignment(Qt::AlignCenter);
-    if (const pg::SpeciesInfo* sp = pg::PlantFactory::find(pg::starterCropId())) {
-        QPixmap pm(QString::fromStdString(pg::framePath(*sp, sp->frameCount - 1)));
-        if (!pm.isNull())
-            avatar->setPixmap(pm.scaled(44, 44, Qt::KeepAspectRatio, Qt::FastTransformation));
-    }
-    row->addWidget(avatar);
+    // Avatar: bấm vào để xem ảnh lớn và đổi ảnh (xem openAvatarDialog)
+    m_avatarBtn = new QPushButton;
+    m_avatarBtn->setObjectName("avatar");
+    m_avatarBtn->setFixedSize(52, 52);
+    m_avatarBtn->setCursor(Qt::PointingHandCursor);
+    m_avatarBtn->setFocusPolicy(Qt::NoFocus);
+    m_avatarBtn->setToolTip("Click to view / change your avatar");
+    connect(m_avatarBtn, &QPushButton::clicked, this, &MainWindow::openAvatarDialog);
+    refreshAvatar();
+    row->addWidget(m_avatarBtn);
 
     auto* col = new QVBoxLayout;
     col->setSpacing(4);
@@ -432,6 +498,13 @@ QWidget* MainWindow::buildToolsCard() {
     return c.frame;
 }
 
+QWidget* MainWindow::buildQuestCard() {
+    m_questBar = new ui::QuestBar;
+    m_questBar->setFixedWidth(kSideCardWidth);
+    connect(m_questBar, &ui::QuestBar::clicked, this, &MainWindow::openQuests);
+    return m_questBar;
+}
+
 QWidget* MainWindow::buildIconBar() {
     Card c = makeCard();
     auto* row = new QHBoxLayout;
@@ -517,6 +590,346 @@ QWidget* MainWindow::buildMessageCard() {
     return c.frame;
 }
 
+// ============================ Avatar người chơi ============================
+
+QString MainWindow::avatarPath() const {
+    // m_userKey đã được kiểm tra (chữ, số, _) lúc đăng ký nên dùng làm tên file là an toàn
+    return dataDir("avatars") + "/" + m_userKey + ".png";
+}
+
+QPixmap MainWindow::avatarPixmap(int size) const {
+    if (!m_userKey.isEmpty()) {
+        QPixmap custom(avatarPath());
+        if (!custom.isNull())
+            return custom.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    }
+    // Chưa có ảnh riêng: dùng avatar mặc định (khung cuối của cây khởi đầu)
+    if (const pg::SpeciesInfo* sp = pg::PlantFactory::find(pg::starterCropId())) {
+        QPixmap pm(QString::fromStdString(pg::framePath(*sp, sp->frameCount - 1)));
+        if (!pm.isNull())
+            return pm.scaled(size, size, Qt::KeepAspectRatio, Qt::FastTransformation);
+    }
+    return {};
+}
+
+void MainWindow::refreshAvatar() {
+    if (!m_avatarBtn) return;
+    m_avatarBtn->setIcon(QIcon(avatarPixmap(44)));
+    m_avatarBtn->setIconSize(QSize(44, 44));
+}
+
+void MainWindow::openAccountDialog() {
+    if (!m_inGame || m_userKey.isEmpty()) return;   // chỉ xem được khi đã đăng nhập
+
+    QDialog dlg(this);
+    dlg.setWindowTitle("Account");
+    auto* lay = new QVBoxLayout(&dlg);
+    lay->setSpacing(10);
+
+    auto* preview = new QLabel;
+    preview->setObjectName("avatarPreview");
+    preview->setFixedSize(236, 236);
+    preview->setAlignment(Qt::AlignCenter);
+    lay->addWidget(preview, 0, Qt::AlignHCenter);
+
+    // Thông tin tài khoản: chỉ đọc. Mật khẩu là bản vừa gõ trong phiên này (file tài khoản chỉ có hash)
+    auto* userEdit = new QLineEdit(QString::fromStdString(m_player.username()));
+    userEdit->setReadOnly(true);
+    auto* passEdit = new QLineEdit(m_sessionPassword);
+    passEdit->setReadOnly(true);
+    passEdit->setEchoMode(QLineEdit::Password);
+    auto* showBtn = new QPushButton("Show");
+    showBtn->setCheckable(true);
+    showBtn->setFixedWidth(80);
+
+    auto* userLbl = new QLabel("Username");
+    userLbl->setObjectName("statLabel");
+    auto* passLbl = new QLabel("Password");
+    passLbl->setObjectName("statLabel");
+    auto* passRow = new QHBoxLayout;
+    passRow->addWidget(passEdit, 1);
+    passRow->addWidget(showBtn);
+    lay->addWidget(userLbl);
+    lay->addWidget(userEdit);
+    lay->addWidget(passLbl);
+    lay->addLayout(passRow);
+
+    connect(showBtn, &QPushButton::toggled, &dlg, [=](bool on) {
+        passEdit->setEchoMode(on ? QLineEdit::Normal : QLineEdit::Password);
+        showBtn->setText(on ? "Hide" : "Show");
+    });
+
+    auto* changePassBtn = new QPushButton("Change password...");
+    lay->addWidget(changePassBtn);
+
+    auto* uploadBtn = new QPushButton("Upload image...");
+    auto* resetBtn  = new QPushButton("Use default");
+    auto* closeBtn  = new QPushButton("Close");
+    lay->addWidget(uploadBtn);
+    lay->addWidget(resetBtn);
+    lay->addWidget(closeBtn);
+
+    auto refreshUi = [&] {
+        preview->setPixmap(avatarPixmap(220));
+        resetBtn->setEnabled(QFile::exists(avatarPath()));   // chưa có ảnh riêng thì không cần nút này
+        refreshAvatar();                                      // thẻ profile đổi theo ngay
+    };
+    refreshUi();
+
+    connect(uploadBtn, &QPushButton::clicked, &dlg, [&] {
+        const QString file = QFileDialog::getOpenFileName(
+            &dlg, "Choose an avatar image",
+            QStandardPaths::writableLocation(QStandardPaths::PicturesLocation),
+            "Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp);;All files (*)");
+        if (file.isEmpty()) return;                           // người chơi bấm Cancel
+
+        QImageReader reader(file);
+        reader.setAutoTransform(true);                        // xoay đúng chiều ảnh chụp từ điện thoại
+        QImage img = reader.read();
+        if (img.isNull()) {
+            QMessageBox::warning(&dlg, "Avatar", "Could not read this image:\n" + reader.errorString());
+            return;
+        }
+        // Cắt vuông ở giữa rồi thu về 256x256 để avatar luôn nhẹ và không bị méo
+        const int side = std::min(img.width(), img.height());
+        img = img.copy((img.width() - side) / 2, (img.height() - side) / 2, side, side)
+                 .scaled(256, 256, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        if (!img.save(avatarPath(), "PNG")) {
+            QMessageBox::warning(&dlg, "Avatar", "Could not save the avatar.");
+            return;
+        }
+        refreshUi();
+    });
+
+    connect(resetBtn, &QPushButton::clicked, &dlg, [&] {
+        QFile::remove(avatarPath());
+        refreshUi();
+    });
+    connect(changePassBtn, &QPushButton::clicked, &dlg, [&] {
+        bool ok = false;
+        const QString oldPw = QInputDialog::getText(&dlg, "Change password", "Current password:",
+                                                    QLineEdit::Password, {}, &ok);
+        if (!ok) return;
+        const QString newPw = QInputDialog::getText(&dlg, "Change password", "New password (6-64 characters):",
+                                                    QLineEdit::Password, {}, &ok);
+        if (!ok) return;
+        switch (m_authManager.changePassword(m_userKey.toStdString(), oldPw.toStdString(), newPw.toStdString())) {
+            case pg::AuthResult::Ok:
+                m_sessionPassword = newPw;
+                passEdit->setText(newPw);
+                QMessageBox::information(&dlg, "Password", "Password changed.");
+                break;
+            case pg::AuthResult::WrongPassword:
+                QMessageBox::warning(&dlg, "Password", "Current password is wrong.");
+                break;
+            default:
+                QMessageBox::warning(&dlg, "Password", "New password must be 6-64 characters.");
+                break;
+        }
+    });
+    connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+
+    dlg.exec();
+}
+
+// Đổi username (gọi từ cây viết trong popup profile). Không hỏi lại mật khẩu: dùng mật khẩu của phiên đăng nhập.
+// Trả về true nếu đã đổi xong.
+bool MainWindow::changeUsernameFlow(QWidget* parent) {
+    if (!m_inGame || m_userKey.isEmpty()) return false;
+
+    bool ok = false;
+    const QString typed = QInputDialog::getText(parent, "Change username",
+                                                "New username (3-20 letters, digits or _):",
+                                                QLineEdit::Normal, QString::fromStdString(m_player.username()), &ok)
+                              .trimmed();
+    if (!ok || typed.isEmpty()) return false;
+    const QString& pw = m_sessionPassword;           // mật khẩu đã gõ lúc đăng nhập, khỏi hỏi lại
+
+    const QString oldKey = m_userKey;
+    const QString newKey = typed.toLower();           // tài khoản không phân biệt hoa thường
+    switch (m_authManager.changeUsername(oldKey.toStdString(), newKey.toStdString(), pw.toStdString())) {
+        case pg::AuthResult::Ok: break;
+        case pg::AuthResult::WrongPassword:
+            QMessageBox::warning(parent, "Username", "Password is wrong.");
+            return false;
+        case pg::AuthResult::UsernameTaken:
+            QMessageBox::warning(parent, "Username", "This username is already taken.");
+            return false;
+        default:
+            QMessageBox::warning(parent, "Username", "Username must be 3-20 letters, digits or _.");
+            return false;
+    }
+
+    if (newKey != oldKey) {
+        // File tài khoản đã được đổi tên; đổi nốt avatar rồi ghi save sang tên mới
+        const QString oldAvatar = avatarPath();
+        m_userKey = newKey;
+        if (QFile::exists(oldAvatar)) QFile::rename(oldAvatar, avatarPath());
+        m_player.setUsername(typed.toStdString());
+        if (saveProgress()) QFile::remove(savePath(oldKey));   // save mới ghi được thì mới xoá save cũ
+        else QMessageBox::warning(parent, "Username", "Could not write the save file.");
+    } else {
+        m_player.setUsername(typed.toStdString());            // chỉ đổi hoa/thường
+        saveProgress();
+    }
+    m_nameLabel->setText(QString::fromStdString(m_player.username()));
+    QMessageBox::information(parent, "Username", "Username changed.");
+    return true;
+}
+
+// Icon cây viết (vẽ bằng code)
+static QIcon pencilIcon(const QColor& color) {
+    QPixmap pm(36, 36);                              // vẽ 2x cho nét mịn
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(color, 6, Qt::SolidLine, Qt::RoundCap));
+    p.drawLine(QPointF(14, 22), QPointF(26, 10));    // thân bút
+    p.setPen(Qt::NoPen);
+    p.setBrush(color);
+    p.drawPolygon(QPolygonF({QPointF(6, 31), QPointF(8, 22), QPointF(15, 29)}));   // đầu bút
+    return QIcon(pm);
+}
+
+// Avatar cắt tròn + viền, dùng cho popup profile
+static QPixmap roundAvatar(const QPixmap& src, int size) {
+    QPixmap out(size, size);
+    out.fill(Qt::transparent);
+    QPainter p(&out);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    QPainterPath clip;
+    clip.addEllipse(0, 0, size, size);
+    p.setClipPath(clip);
+    p.fillRect(out.rect(), QColor(255, 255, 255));
+    if (!src.isNull()) {
+        const QPixmap sc = src.scaled(size, size, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        p.drawPixmap((size - sc.width()) / 2, (size - sc.height()) / 2, sc);
+    }
+    p.setClipping(false);
+    p.setPen(QPen(QColor("#2e5d46"), 4));
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(2, 2, size - 4, size - 4);
+    return out;
+}
+
+// Bấm avatar: popup profile (banner + avatar + tên) với 2 nút: Account / Achievements
+void MainWindow::openAvatarDialog() {
+    if (!m_inGame || m_userKey.isEmpty()) return;   // chỉ mở được khi đã đăng nhập
+
+    constexpr int kW = 360, kHeader = 44, kBanner = 84, kAvatar = 88, kInfoRow = 56;
+
+    QDialog dlg(this);
+    dlg.setObjectName("profileDlg");
+    dlg.setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint);
+    dlg.setFixedWidth(kW);
+
+    auto* lay = new QVBoxLayout(&dlg);
+    lay->setContentsMargins(3, 0, 3, 14);           // 3px chừa chỗ cho viền
+    lay->setSpacing(0);
+
+    // --- Thanh tiêu đề: "Account info" + nút X ---
+    auto* header = new QHBoxLayout;
+    header->setContentsMargins(16, 0, 10, 0);
+    auto* title = new QLabel("Account info");
+    title->setObjectName("profileTitle");
+    auto* closeX = new QPushButton(QString::fromUtf8("\xE2\x9C\x95"));
+    closeX->setObjectName("closeX");
+    closeX->setCursor(Qt::PointingHandCursor);
+    closeX->setFocusPolicy(Qt::NoFocus);
+    closeX->setFixedSize(30, 30);
+    header->addWidget(title);
+    header->addStretch(1);
+    header->addWidget(closeX);
+    auto* headerW = new QWidget;
+    headerW->setFixedHeight(kHeader);
+    headerW->setLayout(header);
+    lay->addWidget(headerW);
+
+    // --- Banner: cắt từ ảnh nền màn chơi (không có thì dùng màu xanh) ---
+    auto* banner = new QLabel;
+    banner->setFixedSize(kW - 6, kBanner);
+    QPixmap bg(QStringLiteral(":/assets/ui/bg_play.png"));
+    if (!bg.isNull()) {
+        QPixmap sc = bg.scaledToWidth(kW - 6, Qt::SmoothTransformation);
+        banner->setPixmap(sc.copy(0, 0, kW - 6, kBanner));
+    } else {
+        banner->setStyleSheet("background:#7FD1B0;");
+    }
+    lay->addWidget(banner);
+
+    // --- Hàng tên + level (bên phải avatar) ---
+    auto* info = new QVBoxLayout;
+    info->setContentsMargins(16 + kAvatar + 12, 6, 16, 0);
+    info->setSpacing(0);
+    auto* nameLbl = new QLabel(QString::fromStdString(m_player.username()));
+    nameLbl->setObjectName("profileName");
+    auto* lvLbl = new QLabel(QString("Level %1").arg(m_player.progress().level));
+    lvLbl->setObjectName("hint");
+    auto* editBtn = new QPushButton;
+    editBtn->setObjectName("editNameBtn");
+    editBtn->setIcon(pencilIcon(QColor("#2e5d46")));
+    editBtn->setIconSize(QSize(18, 18));
+    editBtn->setFixedSize(26, 26);
+    editBtn->setCursor(Qt::PointingHandCursor);
+    editBtn->setFocusPolicy(Qt::NoFocus);
+    editBtn->setToolTip("Change username");
+    auto* nameRow = new QHBoxLayout;
+    nameRow->setSpacing(6);
+    nameRow->addWidget(nameLbl);
+    nameRow->addWidget(editBtn);
+    nameRow->addStretch(1);
+    info->addLayout(nameRow);
+    info->addWidget(lvLbl);
+    auto* infoW = new QWidget;
+    infoW->setFixedHeight(kInfoRow);
+    infoW->setLayout(info);
+    lay->addWidget(infoW);
+
+    // Avatar nằm đè lên mép dưới banner
+    auto* avatarLbl = new QLabel(&dlg);
+    avatarLbl->setFixedSize(kAvatar, kAvatar);
+    avatarLbl->move(16, kHeader + kBanner - kAvatar / 2);
+    avatarLbl->setAttribute(Qt::WA_TranslucentBackground);
+    auto refreshPopupAvatar = [&] { avatarLbl->setPixmap(roundAvatar(avatarPixmap(kAvatar * 2), kAvatar)); };
+    refreshPopupAvatar();
+    avatarLbl->raise();
+
+    // --- 2 nút: Account | Achievements ---
+    int done = 0;
+    for (const Achievement& a : achievements())
+        if (a.value(m_player) >= a.target) ++done;
+
+    auto* accountBtn = new QPushButton("Account");
+    accountBtn->setObjectName("profileBtn");
+    accountBtn->setCursor(Qt::PointingHandCursor);
+    accountBtn->setFocusPolicy(Qt::NoFocus);
+    auto* achBtn = new QPushButton(QString("Achievements (%1/%2)").arg(done).arg(static_cast<int>(achievements().size())));
+    achBtn->setObjectName("profileAchBtn");          // màu vàng riêng (xem stylesheet)
+    achBtn->setCursor(Qt::PointingHandCursor);
+    achBtn->setFocusPolicy(Qt::NoFocus);
+
+    auto* btnRow = new QHBoxLayout;
+    btnRow->setContentsMargins(14, 8, 14, 0);
+    btnRow->setSpacing(10);
+    btnRow->addWidget(accountBtn, 1);
+    btnRow->addWidget(achBtn, 1);
+    lay->addLayout(btnRow);
+
+    connect(closeX, &QPushButton::clicked, &dlg, &QDialog::accept);
+    connect(accountBtn, &QPushButton::clicked, &dlg, [&] {
+        openAccountDialog();                         // username / password như cũ
+        refreshPopupAvatar();                        // lỡ đổi ảnh bên trong thì cập nhật luôn
+    });
+    connect(achBtn, &QPushButton::clicked, &dlg, [&] { openAchievementDialog(); });
+    connect(editBtn, &QPushButton::clicked, &dlg, [&] {
+        if (changeUsernameFlow(&dlg))
+            nameLbl->setText(QString::fromStdString(m_player.username()));
+    });
+
+    dlg.exec();
+}
+
 // ============================ Tài khoản / phiên chơi ============================
 
 QString MainWindow::savePath(const QString& userKey) const {
@@ -543,6 +956,7 @@ void MainWindow::onSignup(const QString& user, const QString& pass, const QStrin
     m_player.inventory().add(kFertilizerId, kStartFertilizer);
 
     m_userKey = key;
+    m_sessionPassword = pass;                       // chỉ giữ trong RAM (xem openAvatarDialog)
     m_inGame = true;                                // để saveProgress() chịu ghi file
     if (!saveProgress()) {
         m_inGame = false;
@@ -581,6 +995,7 @@ void MainWindow::onLogin(const QString& user, const QString& pass) {
         loaded.inventory().add(kFertilizerId, kStartFertilizer);
     }
     m_player = std::move(loaded);
+    m_sessionPassword = pass;                       // chỉ giữ trong RAM (xem openAvatarDialog)
     enterGame(key);
 }
 
@@ -593,6 +1008,7 @@ void MainWindow::enterGame(const QString& userKey) {
 
     // Offline (chậm 50%, tối đa 8 giờ) rồi sự kiện sâu: do GameManager (core) tính
     pg::GameManager::instance().startSession(m_player, pg::Clock::nowSeconds());
+    m_player.refreshQuests(todayKey(), pg::GameManager::instance().rng());   // ngày mới: 3 nhiệm vụ mới (nhiệm vụ đăng nhập xong sẵn)
 
     int pests = 0;
     for (int i = 0; i < m_player.garden().unlockedCount(); ++i)
@@ -600,6 +1016,7 @@ void MainWindow::enterGame(const QString& userKey) {
 
     selectSlot(0);
     applyBackground();
+    refreshAvatar();                                // avatar của tài khoản vừa đăng nhập
     announce(pests > 0 ? "Pests attacked while you were away! Tap them to remove."
                        : "Welcome! Water your plants and harvest when they are ready.");
 
@@ -619,18 +1036,21 @@ void MainWindow::logout() {
     saveProgress();
     m_inGame = false;                               // dừng tick + autosave ngay
     m_userKey.clear();
+    m_sessionPassword.clear();                      // không giữ mật khẩu sau khi đăng xuất
 
     // Màn đen che kín rồi mới dọn dữ liệu và quay về cảnh đăng nhập
     m_transition->play([this] {
         m_player = pg::Player("Guest");
         m_shop->hide();
         m_bag->hide();
+        m_questOverlay->hide();
         m_pause->hide();
         m_hunt->hide();
         m_paused = false;
         m_playStack->setCurrentIndex(0);
         selectSlot(0);
         applyBackground();
+        refreshAvatar();                            // m_userKey đã xoá -> về avatar mặc định
         m_auth->reset();
         m_auth->show();
         m_stack->setCurrentIndex(kSceneLogin);
@@ -684,6 +1104,20 @@ void MainWindow::onHuntReward(const pg::HuntResult& r) {
     announce(QString("Bug Hunt: %1 bugs caught! +%2 coins, +%3 XP").arg(r.caught).arg(r.coins).arg(r.xp),
              m_player.takeRewards());               // dung takeRewards() nhu cac hanh dong khac (level up neu co)
     saveProgress();                                 // luu ngay de cooldown khong bi mat neu tat dot ngot
+    refresh();
+}
+
+void MainWindow::openQuests() {
+    if (!m_inGame) return;
+    m_questOverlay->setQuests(m_player.quests());
+    m_questOverlay->show();
+    m_playStack->setCurrentWidget(m_questOverlay);  // nằm trên màn chơi (StackAll)
+    m_questOverlay->setFocus();                     // để phím Esc đóng được
+}
+
+void MainWindow::closeQuests() {
+    m_questOverlay->hide();
+    m_playStack->setCurrentIndex(0);
     refresh();
 }
 
@@ -790,6 +1224,8 @@ void MainWindow::closeEvent(QCloseEvent* e) {
 void MainWindow::onTick() {
     if (!m_inGame) return;                           // chưa đăng nhập: game tạm dừng
     if (m_paused) { m_clock.tick(); return; }        // Pause: bỏ phần thời gian trôi qua để không bị "nhảy" khi tiếp tục
+    if (m_player.refreshQuests(todayKey(), pg::GameManager::instance().rng()))   // chơi xuyên qua 0h00
+        announce("It's a new day! Fresh daily quests are available.");
     m_player.garden().advanceAll(m_clock.tick());   // online: rate 1.0, offline = false
     if (++m_autosaveTicks >= 30) {                  // tự lưu mỗi 30 giây
         m_autosaveTicks = 0;
@@ -811,6 +1247,8 @@ void MainWindow::selectSlot(int index) {
 void MainWindow::refresh() {
     // --- thẻ hồ sơ ---
     m_nameLabel->setText(QString::fromStdString(m_player.username()));
+    if (m_questBar) m_questBar->setQuests(m_player.quests());
+    if (m_questOverlay && m_questOverlay->isVisible()) m_questOverlay->setQuests(m_player.quests());   // mở sẵn: cập nhật theo giây
     const pg::Progress& pr = m_player.progress();
     m_levelLabel->setText(QString("Lv %1").arg(pr.level));
     if (pr.level >= pg::cfg::kMaxLevel) {
@@ -861,6 +1299,43 @@ void MainWindow::refresh() {
     m_shovelBtn->setEnabled(p != nullptr);
 }
 
+// ============================ Achievement ============================
+
+void MainWindow::openAchievementDialog() {
+    QDialog dlg(this);
+    dlg.setWindowTitle("Achievements");
+    dlg.setMinimumWidth(340);
+    auto* lay = new QVBoxLayout(&dlg);
+    lay->setSpacing(8);
+
+    for (const Achievement& a : achievements()) {
+        const int cur = a.value(m_player);
+        const bool done = cur >= a.target;
+
+        Card c = makeCard();
+        c.body->setSpacing(4);
+        QString title = a.name;
+        if (done) title += "  -  Completed!";
+        auto* name = new QLabel(title);
+        name->setObjectName("cardTitle");
+        auto* desc = new QLabel(a.desc);
+        desc->setObjectName("hint");
+        auto* bar = makeBar("achBar");
+        bar->setRange(0, a.target);
+        bar->setValue(std::min(cur, a.target));
+        bar->setFormat("%v / %m");
+        c.body->addWidget(name);
+        c.body->addWidget(desc);
+        c.body->addWidget(bar);
+        lay->addWidget(c.frame);
+    }
+
+    auto* closeBtn = new QPushButton("Close");
+    connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
+    lay->addWidget(closeBtn);
+    dlg.exec();
+}
+
 // ============================ Tương tác ============================
 
 void MainWindow::onSlotClicked(int index) {
@@ -883,6 +1358,14 @@ void MainWindow::goToSlotSelect() {
         m_stack->setCurrentIndex(kSceneSlots);
         m_slotScreen->update();
     });
+}
+
+void MainWindow::claimQuest(int index) {
+    pg::QuestReward r;
+    if (!m_player.claimQuest(index, r)) return;                    // core: kiểm tra xong/chưa nhận, cộng coins + XP
+    announce(QString("Quest reward: +%1 coins, +%2 XP").arg(r.coins).arg(r.xp), m_player.takeRewards());
+    saveProgress();                                                // chốt trạng thái "đã nhận" ngay, tránh nhận lại khi tắt đột ngột
+    refresh();
 }
 
 void MainWindow::onPestClicked(int slotIndex, int pestIndex) {

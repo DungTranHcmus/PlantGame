@@ -2,6 +2,7 @@
 #include <QMainWindow>
 #include <QMediaPlayer>
 #include <QAudioOutput>
+#include <QPixmap>
 #include <QTimer>
 #include <array>
 #include <vector>
@@ -16,7 +17,7 @@ class QProgressBar;
 class QPushButton;
 class QStackedLayout;
 class GameView;
-namespace ui { class AuthOverlay; class ShopOverlay; class BagOverlay; class BugHuntOverlay; class SlotSelectScreen; class TransitionOverlay; class PauseOverlay; }
+namespace ui { class AuthOverlay; class ShopOverlay; class BagOverlay; class BugHuntOverlay; class SlotSelectScreen; class TransitionOverlay; class PauseOverlay; class QuestBar; class QuestOverlay; }
 
 // 3 cảnh, nối nhau bằng hiệu ứng màn đen quét trái -> phải:
 //   Đăng nhập (ảnh 1)  ->  Chọn slot: 5 chậu trên kệ (ảnh 3)  ->  Màn chơi 1 chậu (ảnh 2)
@@ -49,6 +50,8 @@ private:
     void openHunt();                             // mini-game Bat sau
     void closeHunt();
     void onHuntReward(const pg::HuntResult& r);  // cong coins + XP, bat dau cooldown, luu game
+    void openQuests();
+    void closeQuests();
     void equipPot(const QString& potId);          // dung chung cho Shop va Bag
     void equipBackground(const QString& bgId);
     void plantFromBag(const QString& speciesId);
@@ -57,12 +60,21 @@ private:
     bool saveProgress();
     QString savePath(const QString& userKey) const;
 
+    // avatar người chơi (ảnh tự tải lên, lưu ở <AppData>/PlantGame/avatars/<user>.png)
+    QString  avatarPath() const;                 // đường dẫn file avatar của người đang đăng nhập
+    QPixmap  avatarPixmap(int size) const;       // avatar đã tải lên, hoặc avatar mặc định nếu chưa có
+    void     refreshAvatar();                    // vẽ lại nút avatar trên thẻ profile
+    void     openAvatarDialog();                 // bấm avatar: popup profile với 2 nút Account / Achievements
+    bool     changeUsernameFlow(QWidget* parent);  // cây viết cạnh tên: đổi username (không hỏi lại mật khẩu)
+    void     openAccountDialog();                // nút Account: ảnh lớn, username/password, đổi ảnh/mật khẩu
+
     // dựng UI
     QWidget* buildProfileCard();                 // trên trái: avatar, tên, level, XP
     QWidget* buildCoinCard();                    // trên trái: coins
     QWidget* buildHealthCard();                  // trên giữa: Health của cây đang chọn
     QWidget* buildStatsCard();                   // trên phải: tên cây + Water/Nutrient/Growth
     QWidget* buildToolsCard();                   // trên phải: Shovel + tốc độ demo
+    QWidget* buildQuestCard();                   // trên phải: thanh Daily Quests thu gọn (bấm để mở)
     QWidget* buildIconBar();                     // dưới trái: Shop/Bag/Decor/Settings
     QWidget* buildActionRow();                   // dưới giữa: Water/Fertilize/Harvest
     QWidget* buildMessageCard();                 // dưới phải: thông báo (thay cho status bar)
@@ -70,6 +82,7 @@ private:
     // vòng lặp & hiển thị
     void onTick();
     void refresh();
+    void openAchievementDialog();                // nút Achievements trong popup profile: danh sách nhiệm vụ + tiến độ
     pg::Plant* selectedPlant() const;
     void selectSlot(int index);
 
@@ -83,6 +96,7 @@ private:
     void doWater();
     void doFertilize();
     void doHarvest();
+    void claimQuest(int index);                  // nhận thưởng nhiệm vụ hằng ngày
     void doShovel();
     void announce(const QString& text, const std::vector<pg::LevelReward>& rewards = {});
 
@@ -110,6 +124,8 @@ private:
     ui::PauseOverlay* m_pause = nullptr;
     ui::BugHuntOverlay* m_hunt = nullptr;
     QPushButton*     m_huntBtn = nullptr;
+    ui::QuestBar*     m_questBar = nullptr;        // thanh thu gọn ở HUD
+    ui::QuestOverlay* m_questOverlay = nullptr;    // màn nhiệm vụ đầy đủ
     bool             m_paused = false;     // đang ở màn Pause: thời gian game đứng yên
 
     // nhạc nền (phát lần lượt các bài trong m_playlist, hết thì quay lại bài đầu)
@@ -119,9 +135,11 @@ private:
     int           m_track = 0;
     bool             m_inGame = false;
     QString          m_userKey;            // tên đăng nhập viết thường, dùng làm tên file
+    QString          m_sessionPassword;    // mật khẩu vừa gõ, chỉ giữ trong RAM để hiện ở hộp thoại tài khoản; xoá khi đăng xuất
     int              m_autosaveTicks = 0;
 
     // thanh trên
+    QPushButton*  m_avatarBtn = nullptr;
     QLabel*       m_nameLabel = nullptr;
     QLabel*       m_levelLabel = nullptr;
     QProgressBar* m_xpBar = nullptr;

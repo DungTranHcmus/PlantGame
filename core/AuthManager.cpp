@@ -61,4 +61,17 @@ AuthResult AuthManager::changePassword(const std::string& username,
     return AuthResult::Ok;
 }
 
+AuthResult AuthManager::changeUsername(const std::string& oldName,
+                                       const std::string& newName,
+                                       const std::string& password) {
+    if (!validUsername(newName)) return AuthResult::InvalidInput;
+    const AuthResult r = login(oldName, password);
+    if (r != AuthResult::Ok) return r;
+    if (newName == oldName) return AuthResult::Ok;           // khong co gi de doi
+    if (userExists(newName)) return AuthResult::UsernameTaken;
+    std::error_code ec;
+    fs::rename(accountPath(dir_, oldName), accountPath(dir_, newName), ec);
+    return ec ? AuthResult::InvalidInput : AuthResult::Ok;
+}
+
 } // namespace pg

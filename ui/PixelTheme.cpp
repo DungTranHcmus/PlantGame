@@ -77,7 +77,14 @@ QRect drawHeaderPanel(QPainter& p, const QRect& r, const QString& title,
 
     int textX = in.left() + 10;
     if (!iconName.isEmpty()) {
-        const QPixmap ic = icon(iconName, 2);
+        QPixmap ic;
+        if (iconName.startsWith(QLatin1String(":/"))) {      // đường dẫn ảnh trong resource (vd. quest_header.png)
+            ic = QPixmap(iconName);
+            if (!ic.isNull()) ic = ic.scaled(24, 24, Qt::KeepAspectRatio, Qt::FastTransformation);
+        } else {
+            ic = icon(iconName, 2);
+        }
+        if (ic.isNull()) ic = icon(QStringLiteral("leaf"), 2);   // thiếu ảnh: dùng icon vẽ bằng code
         p.drawPixmap(in.left() + 8, in.top() + (headerHeight - ic.height()) / 2, ic);
         textX += ic.width() + 6;
     }

@@ -25,6 +25,15 @@ std::vector<LevelReward> Player::addXp(int xp) {
     return rewards;
 }
 
+bool Player::claimQuest(int index, QuestReward& out) {
+    QuestReward r;
+    if (!quests_.claim(index, r)) return false;
+    coins_ += r.coins;                               // khong tinh vao nhiem vu EarnCoins (chi tinh coins tu thu hoach)
+    addXp(r.xp);
+    out = r;
+    return true;
+}
+
 Timestamp Player::secondsUntilHunt(Timestamp now) const {
     const Timestamp left = huntReadyAt_ - now;
     // chan dong ho may bi chinh lui: khong bao gio phai cho qua mot chu ky cooldown
@@ -53,6 +62,7 @@ bool Player::plantSeed(int slot, const std::string& speciesId) {
     if (!plant) return false;
     inventory_.remove(seedId);
     garden_.slot(slot).plantSeed(std::move(plant));
+    quests_.record(QuestType::Plant);
     return true;
 }
 
@@ -62,7 +72,10 @@ bool Player::waterSlot(int slot) {
     if (!p || p->isWithered()) return false;
     const bool wasThirsty = p->water() < 80.0;
     p->waterPlant();
-    if (wasThirsty) addXp(1);          // tuoi khi nuoc day thi khong duoc XP
+    if (wasThirsty) {                  // tuoi khi nuoc day thi khong duoc XP, cung khong tinh nhiem vu (chong cay luot)
+        addXp(1);
+        quests_.record(QuestType::Water);
+    }
     return true;
 }
 
@@ -72,6 +85,7 @@ bool Player::useFertilizer(int slot) {
     if (!p || p->isWithered() || !inventory_.has("fertilizer")) return false;
     inventory_.remove("fertilizer");
     p->fertilize();                    // UI nen goi wouldDieIfFertilized() de canh bao truoc
+    quests_.record(QuestType::Fertilize);
     return true;
 }
 
@@ -91,6 +105,8 @@ HarvestResult Player::harvest(int slot) {
     if (!r.success) return r;
     coins_ += r.coins;
     addXp(r.xp);
+    quests_.record(QuestType::Harvest);
+    quests_.record(QuestType::EarnCoins, r.coins);
     if (r.slotFreed) s.clear();
     return r;
 }

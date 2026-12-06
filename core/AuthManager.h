@@ -17,6 +17,10 @@ public:
     AuthResult changePassword(const std::string& username,
                               const std::string& oldPassword,
                               const std::string& newPassword);
+    // Doi ten dang nhap: can mat khau de xac nhan; doi ten file tai khoan (<user>.acc)
+    AuthResult changeUsername(const std::string& oldName,
+                              const std::string& newName,
+                              const std::string& password);
     bool userExists(const std::string& username) const;
 
 private:
