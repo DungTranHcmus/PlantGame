@@ -82,7 +82,7 @@ private:
     QWidget* buildQuestCard();                   // trên phải: thanh Daily Quests thu gọn (bấm để mở)
     QWidget* buildIconBar();                     // dưới trái: Shop/Bag/Decor/Settings
     QWidget* buildActionRow();                   // dưới giữa: Water/Fertilize/Harvest
-    QWidget* buildMessageCard();                 // dưới phải: thông báo (thay cho status bar)
+    QWidget* buildMessageCard();                 // trái, dưới coins: thanh Notification (thay cho status bar)
 
     // vòng lặp & hiển thị
     void onTick();
@@ -166,6 +166,7 @@ private:
 
     // thông báo
     QLabel* m_messageLabel = nullptr;
+    QWidget* m_messageCard = nullptr;
     QTimer  m_messageTimer;
 
     // nút hành động

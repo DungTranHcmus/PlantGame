@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 #include <QCloseEvent>
+#include <QColor>
 #include <QComboBox>
 #include <QCursor>
 #include <QDate>
@@ -101,7 +102,24 @@ QProgressBar* makeBar(const QString& name) {
 
 // Icon pixel-art 32x32 trong assets/ui/<file> (vd. "icons/ui_bag.png"); co về px bằng nearest để giữ nét.
 // Thiếu ảnh => QPixmap rỗng (nơi gọi tự quay về chữ).
+// Chuông thông báo vẽ bằng code (11x11, phóng nearest-neighbor) nên không cần thêm file ảnh.
+QPixmap bellPixmap(int px) {
+    static const char* kBell[11] = {
+        "....ooo....", "...oyyyo...", "..oyyyyyo..", "..oyyyyyo..", "..oyyyyyo..", ".oyyyyyyyo.",
+        ".oyyyyyyyo.", "oyyyyyyyyyo", "ooooooooooo", "....oyo....", ".....o....."};
+    QImage img(11, 11, QImage::Format_ARGB32);
+    img.fill(Qt::transparent);
+    for (int y = 0; y < 11; ++y)
+        for (int x = 0; x < 11; ++x) {
+            const char c = kBell[y][x];
+            if (c == 'o') img.setPixelColor(x, y, QColor("#7a4b00"));
+            else if (c == 'y') img.setPixelColor(x, y, QColor("#ffd23f"));
+        }
+    return QPixmap::fromImage(img).scaled(px, px, Qt::KeepAspectRatio, Qt::FastTransformation);
+}
+
 QPixmap pixelPixmap(const QString& file, int px) {
+    if (file == QLatin1String("builtin:bell")) return bellPixmap(px);
     const QPixmap pm(QStringLiteral(":/assets/ui/%1").arg(file));
     if (pm.isNull() || pm.width() == px) return pm;
     return pm.scaled(px, px, Qt::KeepAspectRatio, Qt::FastTransformation);
@@ -226,25 +244,35 @@ MainWindow::MainWindow(QWidget* parent)
     root->setRowStretch(1, 1);
 
     auto* topLeft = new QVBoxLayout;
-    topLeft->setSpacing(8);
+    topLeft->setSpacing(12);
     topLeft->addWidget(buildProfileCard());
     topLeft->addWidget(buildCoinCard(), 0, Qt::AlignLeft);
+    topLeft->addWidget(buildQuestCard(), 0, Qt::AlignLeft);     // Daily Quests: dưới thẻ coin như ảnh mẫu
+    topLeft->addWidget(buildMessageCard(), 0, Qt::AlignLeft);   // thanh Notification (trước đây ở góc dưới phải)
     topLeft->addStretch(1);
     root->addLayout(topLeft, 0, 0, Qt::AlignTop);
 
-    root->addWidget(buildHealthCard(), 0, 1, Qt::AlignTop | Qt::AlignHCenter);
+    // Trải qua cả 3 cột để căn đúng giữa cửa sổ (cột giữa bị lệch vì cột trái rộng hơn cột phải)
+    root->addWidget(buildHealthCard(), 0, 0, 1, 3, Qt::AlignTop | Qt::AlignHCenter);
 
     auto* topRight = new QVBoxLayout;
     topRight->setSpacing(8);
     topRight->addWidget(buildStatsCard());
     topRight->addWidget(buildToolsCard());
-    topRight->addWidget(buildQuestCard());
     topRight->addStretch(1);
     root->addLayout(topRight, 0, 2, Qt::AlignTop);
 
     root->addWidget(buildIconBar(), 2, 0, Qt::AlignBottom | Qt::AlignLeft);
-    root->addWidget(buildActionRow(), 2, 1, Qt::AlignBottom | Qt::AlignHCenter);
-    root->addWidget(buildMessageCard(), 2, 2, Qt::AlignBottom | Qt::AlignRight);
+
+    // Nút Menu (bánh răng): đứng riêng ở góc dưới phải, bấm để mở màn Pause
+    auto* menuBtn = new QPushButton("Menu");
+    menuBtn->setObjectName("iconBtn");
+    menuBtn->setFixedSize(44, 44);
+    setIconOnly(menuBtn, "icons/ui_menu.png", 30, "Menu");
+    connect(menuBtn, &QPushButton::clicked, this, &MainWindow::openPause);
+    root->addWidget(menuBtn, 2, 2, Qt::AlignBottom | Qt::AlignRight);
+    // Hàng 4 nút trải qua cả 3 cột: cột giữa quá hẹp khi HUD phóng to nên trước đây nút Shovel bị cắt
+    root->addWidget(buildActionRow(), 2, 0, 1, 3, Qt::AlignBottom | Qt::AlignHCenter);
 
     // Cảnh 1 - đăng nhập: ảnh nền 1 + lớp Welcome phủ lên (StackAll: widget "current" nằm trên cùng)
     auto* loginScene = new QWidget;
@@ -355,7 +383,19 @@ MainWindow::MainWindow(QWidget* parent)
         QLabel#cardTitle { font-size: 16px; font-weight: bold; }
         QLabel#statLabel { font-size: 13px; }
         QLabel#hint, QLabel#message { font-size: 12px; }
+        QFrame#notiHeader {
+            background: #5fb38a; border: none; border-bottom: 2px solid #2e5d46;
+            border-top-left-radius: 7px; border-top-right-radius: 7px;
+        }
+        QLabel#notiTitle { font-size: 15px; font-weight: bold; color: white; }
+        QPushButton#notiClose {
+            background: #e0454b; color: white; font-size: 12px; font-weight: bold;
+            border: 2px solid #7a1f24; border-radius: 11px; padding: 0px;
+        }
+        QPushButton#notiClose:hover { background: #ff6b70; }
         QLabel#coins  { font-size: 18px; font-weight: bold; color: #9a6b00; }
+        QLabel#levelLabel { font-size: 14px; font-weight: normal; color: #2e5d46; }
+        QPushButton#smallBtn { padding: 8px 6px; }
         QPushButton#avatar {
             background: rgba(255, 255, 255, 170);
             border: 2px solid #2e5d46; border-radius: 8px; padding: 0px;
@@ -390,8 +430,8 @@ MainWindow::MainWindow(QWidget* parent)
             font-size: 20px; padding: 0px;
         }
         QPushButton#closeX:hover { color: #c0392b; }
-        QPushButton#profileBtn { font-size: 15px; padding: 12px 14px; }
-        QPushButton#profileAchBtn { background: #e3b43c; color: #4a3200; font-size: 15px; padding: 12px 14px; }
+        QPushButton#profileBtn { font-size: 15px; padding: 12px 8px; }
+        QPushButton#profileAchBtn { background: #e3b43c; color: #4a3200; font-size: 15px; padding: 12px 8px; }
         QPushButton#profileAchBtn:hover { background: #f0c75a; }
 
         QPushButton#waterBtn     { background: #5fb3d9; }
@@ -415,6 +455,7 @@ MainWindow::MainWindow(QWidget* parent)
         QProgressBar#healthBar::chunk   { background: #e0636b; }
         QProgressBar#growthBar::chunk   { background: #8fcf5a; }
         QProgressBar#xpBar::chunk       { background: #e3b43c; }
+        QProgressBar#xpBar { background: rgba(255, 255, 255, 235); font-size: 10px; }
         QProgressBar#achBar::chunk      { background: #e3b43c; }
         QComboBox { font-size: 13px; padding: 2px 8px; }
     )");
@@ -436,15 +477,16 @@ MainWindow::MainWindow(QWidget* parent)
 
 QWidget* MainWindow::buildProfileCard() {
     Card c = makeCard();
-    c.frame->setFixedWidth(kSideCardWidth);
+    c.frame->setFixedWidth(272);                 // rộng hơn các thẻ khác như ảnh mẫu
+    c.body->setContentsMargins(10, 8, 14, 8);
 
     auto* row = new QHBoxLayout;
-    row->setSpacing(10);
+    row->setSpacing(12);
 
     // Avatar: bấm vào để xem ảnh lớn và đổi ảnh (xem openAvatarDialog)
     m_avatarBtn = new QPushButton;
     m_avatarBtn->setObjectName("avatar");
-    m_avatarBtn->setFixedSize(52, 52);
+    m_avatarBtn->setFixedSize(60, 60);
     m_avatarBtn->setCursor(Qt::PointingHandCursor);
     m_avatarBtn->setFocusPolicy(Qt::NoFocus);
     m_avatarBtn->setToolTip("Click to view / change your avatar");
@@ -453,17 +495,21 @@ QWidget* MainWindow::buildProfileCard() {
     row->addWidget(m_avatarBtn);
 
     auto* col = new QVBoxLayout;
-    col->setSpacing(4);
+    col->setSpacing(6);
     auto* nameRow = new QHBoxLayout;
+    nameRow->setSpacing(8);
     m_nameLabel = new QLabel(QString::fromStdString(m_player.username()));
     m_nameLabel->setObjectName("cardTitle");
     m_levelLabel = new QLabel;
+    m_levelLabel->setObjectName("levelLabel");   // "Lv 13" nằm sát bên phải tên, chữ thường
     nameRow->addWidget(m_nameLabel);
-    nameRow->addStretch(1);
     nameRow->addWidget(m_levelLabel);
+    nameRow->addStretch(1);
     m_xpBar = makeBar("xpBar");
+    col->addStretch(1);
     col->addLayout(nameRow);
     col->addWidget(m_xpBar);
+    col->addStretch(1);
     row->addLayout(col, 1);
 
     c.body->addLayout(row);
@@ -472,7 +518,8 @@ QWidget* MainWindow::buildProfileCard() {
 
 QWidget* MainWindow::buildCoinCard() {
     Card c = makeCard();
-    c.frame->setFixedWidth(150);
+    c.frame->setFixedWidth(120);
+    c.body->setContentsMargins(10, 6, 10, 6);
     auto* row = new QHBoxLayout;
     row->setSpacing(8);
     auto* coinIcon = new QLabel;
@@ -491,7 +538,7 @@ QWidget* MainWindow::buildCoinCard() {
 
 QWidget* MainWindow::buildHealthCard() {
     Card c = makeCard();
-    c.frame->setFixedWidth(300);
+    c.frame->setFixedWidth(340);                      // rộng hơn như ảnh mẫu
     m_healthBar = makeBar("healthBar");
     c.body->addWidget(statRow("Health", m_healthBar, "icons/ui_health.png"));
     return c.frame;
@@ -499,7 +546,7 @@ QWidget* MainWindow::buildHealthCard() {
 
 QWidget* MainWindow::buildStatsCard() {
     Card c = makeCard();
-    c.frame->setFixedWidth(kSideCardWidth);
+    c.frame->setFixedWidth(250);
 
     m_plantTitle = new QLabel;
     m_plantTitle->setObjectName("cardTitle");
@@ -523,13 +570,10 @@ QWidget* MainWindow::buildStatsCard() {
 
 QWidget* MainWindow::buildToolsCard() {
     Card c = makeCard();
-    c.frame->setFixedWidth(kSideCardWidth);
+    c.frame->setFixedWidth(250);                      // bằng thẻ chỉ số phía trên
 
     auto* row = new QHBoxLayout;
     row->setSpacing(8);
-
-    m_shovelBtn = new QPushButton("Shovel");
-    connect(m_shovelBtn, &QPushButton::clicked, this, &MainWindow::doShovel);
 
     m_speedBox = new QComboBox;
     m_speedBox->addItem("x1", 1.0);
@@ -539,10 +583,9 @@ QWidget* MainWindow::buildToolsCard() {
         m_clock.setTimeScale(m_speedBox->itemData(i).toDouble());   // tua nhanh để demo
     });
 
-    row->addWidget(m_shovelBtn);
-    row->addStretch(1);
     row->addWidget(new QLabel("Speed"));
     row->addWidget(m_speedBox);
+    row->addStretch(1);
     c.body->addLayout(row);
 
     m_huntBtn = new QPushButton("Bug Hunt");          // chữ chỉ hiện khi thiếu ảnh icon
@@ -551,8 +594,7 @@ QWidget* MainWindow::buildToolsCard() {
     setIconOnly(m_huntBtn, "icons/ui_minigame.png", 32, "Bug Hunt");
     connect(m_huntBtn, &QPushButton::clicked, this, &MainWindow::openHunt);
     auto* huntRow = new QHBoxLayout;
-    huntRow->addStretch(1);
-    huntRow->addWidget(m_huntBtn);
+    huntRow->addWidget(m_huntBtn);                    // nút Bug Hunt căn trái như ảnh mẫu
     huntRow->addStretch(1);
     c.body->addLayout(huntRow);
     return c.frame;
@@ -567,8 +609,9 @@ QWidget* MainWindow::buildQuestCard() {
 
 QWidget* MainWindow::buildIconBar() {
     Card c = makeCard();
+    c.body->setContentsMargins(8, 6, 8, 6);          // thanh gọn hơn, vừa khít các nút
     auto* row = new QHBoxLayout;
-    row->setSpacing(8);
+    row->setSpacing(6);
 
     struct IconDef { const char* text; const char* message; const char* icon; };   // icon rỗng = nút chữ
     const IconDef defs[] = {
@@ -576,21 +619,18 @@ QWidget* MainWindow::buildIconBar() {
         {"Shop",  "Shop is coming soon.",      "icons/ui_shop.png"},
         {"Bag",   "Bag is coming soon.",       "icons/ui_bag.png"},
         {"Decor", "Decorate is coming soon.",  ""},                     // chưa có icon: giữ chữ
-        {"Menu",  "Settings are coming soon.", "icons/ui_menu.png"},
-    };
+    };   // nút Menu (bánh răng) đứng riêng ở góc dưới phải, xem buildMenuButton
     for (const IconDef& d : defs) {
         auto* b = new QPushButton(d.text);
         b->setObjectName("iconBtn");
         const QString msg = d.message;
         if (*d.icon) {
-            b->setFixedSize(48, 44);                          // vừa icon 32px
-            setIconOnly(b, d.icon, 32, d.text);
+            b->setFixedSize(40, 40);                          // nút vuông nhỏ như ảnh mẫu
+            setIconOnly(b, d.icon, 28, d.text);
         } else {
-            b->setFixedSize(56, 44);
+            b->setFixedSize(52, 40);
         }
-        if (QString(d.text) == "Menu")
-            connect(b, &QPushButton::clicked, this, &MainWindow::openPause);
-        else if (QString(d.text) == "Slots")
+        if (QString(d.text) == "Slots")
             connect(b, &QPushButton::clicked, this, &MainWindow::goToSlotSelect);
         else if (QString(d.text) == "Shop")
             connect(b, &QPushButton::clicked, this, &MainWindow::openShop);
@@ -608,7 +648,7 @@ QWidget* MainWindow::buildActionRow() {
     auto* holder = new QWidget;
     auto* row = new QHBoxLayout(holder);
     row->setContentsMargins(0, 0, 0, 0);
-    row->setSpacing(10);
+    row->setSpacing(14);                // khe nhỏ giữa 4 nút
 
     m_waterBtn = new QPushButton("Water");
     m_waterBtn->setObjectName("waterBtn");
@@ -616,6 +656,10 @@ QWidget* MainWindow::buildActionRow() {
     m_fertilizeBtn->setObjectName("fertilizeBtn");
     m_harvestBtn = new QPushButton("Harvest");
     m_harvestBtn->setObjectName("harvestBtn");
+
+    m_shovelBtn = new QPushButton("Shovel");        // trước đây nằm ở thẻ Speed bên phải
+    m_shovelBtn->setObjectName("shovelBtn");
+    connect(m_shovelBtn, &QPushButton::clicked, this, &MainWindow::doShovel);
 
     connect(m_waterBtn, &QPushButton::clicked, this, &MainWindow::doWater);
     connect(m_view, &GameView::waterPoured, this, [this] {          // nước bắt đầu rơi: tưới thật (core cộng nước + XP)
@@ -640,8 +684,9 @@ QWidget* MainWindow::buildActionRow() {
     addButtonIcon(m_waterBtn,     "quest/quest_water.png",     24);
     addButtonIcon(m_fertilizeBtn, "quest/quest_fertilize.png", 24);
     addButtonIcon(m_harvestBtn,   "icons/ui_harvest.png",      24);
-    for (QPushButton* b : {m_waterBtn, m_fertilizeBtn, m_harvestBtn}) {
-        b->setFixedSize(140, 56);       // thấp hơn một chút để không che đáy chậu trên ảnh nền; rộng thêm chỗ cho icon
+    addButtonIcon(m_shovelBtn,    "icons/ui_shovel.png",       24);
+    for (QPushButton* b : {m_waterBtn, m_fertilizeBtn, m_harvestBtn, m_shovelBtn}) {
+        b->setFixedSize(140, 56);       // cả 4 nút bằng nhau       // thấp hơn một chút để không che đáy chậu trên ảnh nền; rộng thêm chỗ cho icon
         row->addWidget(b);
     }
     return holder;
@@ -649,12 +694,49 @@ QWidget* MainWindow::buildActionRow() {
 
 QWidget* MainWindow::buildMessageCard() {
     Card c = makeCard();
+    c.body->setContentsMargins(0, 0, 0, 0);
+    c.body->setSpacing(0);
     c.frame->setFixedWidth(kSideCardWidth);
+    m_messageCard = c.frame;
+
+    // Thanh tiêu đề xanh: chuông + "Notification" + nút X đỏ
+    auto* header = new QFrame;
+    header->setObjectName("notiHeader");
+    header->setFixedHeight(32);
+    auto* hl = new QHBoxLayout(header);
+    hl->setContentsMargins(8, 3, 6, 3);
+    hl->setSpacing(6);
+
+    auto* bell = new QLabel;
+    bell->setFixedSize(20, 20);
+    bell->setPixmap(pixelPixmap("builtin:bell", 20));
+    bell->setProperty("pxIconFile", "builtin:bell");
+    bell->setProperty("pxIconPx", 20);
+    hl->addWidget(bell);
+
+    auto* title = new QLabel("Notification");
+    title->setObjectName("notiTitle");
+    hl->addWidget(title, 1);
+
+    auto* close = new QPushButton("X");
+    close->setObjectName("notiClose");
+    close->setFixedSize(22, 22);
+    close->setCursor(Qt::PointingHandCursor);
+    close->setToolTip("Đóng thông báo");
+    connect(close, &QPushButton::clicked, this, [this] { m_messageCard->hide(); });
+    hl->addWidget(close);
+    c.body->addWidget(header);
+
+    // Nội dung thông báo
+    auto* content = new QWidget;
+    auto* cl = new QVBoxLayout(content);
+    cl->setContentsMargins(12, 8, 12, 10);
     m_messageLabel = new QLabel(kDefaultTip);
     m_messageLabel->setObjectName("message");
     m_messageLabel->setWordWrap(true);
     m_messageLabel->setMinimumHeight(36);
-    c.body->addWidget(m_messageLabel);
+    cl->addWidget(m_messageLabel);
+    c.body->addWidget(content);
     return c.frame;
 }
 
@@ -682,8 +764,9 @@ QPixmap MainWindow::avatarPixmap(int size) const {
 
 void MainWindow::refreshAvatar() {
     if (!m_avatarBtn) return;
-    m_avatarBtn->setIcon(QIcon(avatarPixmap(44)));
-    m_avatarBtn->setIconSize(QSize(44, 44));
+    const int px = std::max(32, m_avatarBtn->width() - 12);   // theo cỡ nút (nút được scale cùng HUD)
+    m_avatarBtn->setIcon(QIcon(avatarPixmap(px)));
+    m_avatarBtn->setIconSize(QSize(px, px));
 }
 
 void MainWindow::openAccountDialog() {
@@ -691,6 +774,7 @@ void MainWindow::openAccountDialog() {
 
     QDialog dlg(this);
     dlg.setWindowTitle("Account");
+    dlg.setMinimumWidth(ui::scaled(440, m_uiScale));   // rộng ra để các nút không bị cắt chữ
     auto* lay = new QVBoxLayout(&dlg);
     lay->setSpacing(10);
 
@@ -708,7 +792,12 @@ void MainWindow::openAccountDialog() {
     passEdit->setEchoMode(QLineEdit::Password);
     auto* showBtn = new QPushButton("Show");
     showBtn->setCheckable(true);
-    showBtn->setFixedWidth(80);
+    showBtn->setObjectName("smallBtn");
+    showBtn->ensurePolished();
+    showBtn->setText("Hide");                          // đo cả 2 chữ để nút không đổi cỡ khi bấm
+    const int hideW = showBtn->sizeHint().width();
+    showBtn->setText("Show");
+    showBtn->setMinimumWidth(std::max(hideW, showBtn->sizeHint().width()) + 12);
 
     auto* userLbl = new QLabel("Username");
     userLbl->setObjectName("statLabel");
@@ -885,7 +974,8 @@ static QPixmap roundAvatar(const QPixmap& src, int size) {
 void MainWindow::openAvatarDialog() {
     if (!m_inGame || m_userKey.isEmpty()) return;   // chỉ mở được khi đã đăng nhập
 
-    constexpr int kW = 360, kHeader = 44, kBanner = 84, kAvatar = 88, kInfoRow = 56;
+    constexpr int kHeader = 44, kBanner = 84, kAvatar = 88, kInfoRow = 56;
+    const int kW = ui::scaled(470, m_uiScale);     // rộng hơn để nút "Achievements (n/m)" không bị cắt chữ, theo cỡ chữ đã scale
 
     QDialog dlg(this);
     dlg.setObjectName("profileDlg");
@@ -1355,6 +1445,7 @@ void MainWindow::applyUiScale() {
     };
     if (m_view->layout()) scaleLayout(m_view->layout());
     for (QLayout* l : m_view->findChildren<QLayout*>()) scaleLayout(l);
+    refreshAvatar();                              // avatar dựng lại theo cỡ nút mới
 }
 
 bool MainWindow::saveProgress() {
@@ -1628,5 +1719,6 @@ void MainWindow::announce(const QString& text, const std::vector<pg::LevelReward
         if (!r.itemId.empty()) msg += QString(" + 1 %1").arg(QString::fromStdString(r.itemId));
     }
     m_messageLabel->setText(msg);
+    if (m_messageCard) m_messageCard->show();   // có thông báo mới => hiện lại nếu người chơi đã bấm X
     m_messageTimer.start(6000);   // sau 6 giây tự quay về lời nhắc mặc định
 }
