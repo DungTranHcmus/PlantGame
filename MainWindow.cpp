@@ -21,6 +21,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPropertyAnimation>
 #include <QPainterPath>
 #include <QPolygonF>
 #include <QPixmap>
@@ -59,6 +60,7 @@ namespace {
 constexpr const char* kFertilizerId = "fertilizer";
 constexpr int         kStartFertilizer = 3;   // tạm: khi chưa có Shop thì tặng sẵn vài bao phân
 constexpr const char* kDefaultTip = "Take care of your plants!";
+constexpr int         kNotificationMs = 5000;   // thời gian thẻ Notification hiện ra
 constexpr int         kSideCardWidth = 240;   // chiều rộng thẻ ở cột trái/phải
 
 // Khoá ngày theo GIỜ MÁY (đổi lúc 0h00): core/ không biết giờ nên MainWindow tính rồi đưa vào
@@ -90,6 +92,72 @@ Card makeCard(const QString& title = {}) {
     }
     return {f, body};
 }
+
+// Khung chứa thẻ Notification: thẻ con trượt ngang (từ trái vào / ra trái) trong vùng cắt của khung này,
+// còn khung giữ nguyên chỗ trong layout nên các thẻ khác không bị giật.
+class SlideHost : public QWidget {
+public:
+    explicit SlideHost(QWidget* card) : m_card(card) {
+        card->setParent(this);
+        card->move(0, 0);
+        m_anim = new QPropertyAnimation(card, "pos", this);
+        QObject::connect(m_anim, &QPropertyAnimation::finished, this, [this] { if (!m_open) hide(); });
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    }
+    void slideIn() {
+        if (m_open && isVisible()) return;
+        const bool wasShown = !isHidden();               // đang trượt ra dở thì quay lại từ vị trí hiện tại
+        const QPoint start = wasShown ? m_card->pos()
+                                      : QPoint(-std::max(width(), m_card->sizeHint().width()), 0);
+        m_open = true;
+        m_anim->stop();
+        show();
+        updateGeometry();
+        m_card->move(start);
+        m_anim->setDuration(380);
+        m_anim->setEasingCurve(QEasingCurve::OutCubic);
+        m_anim->setStartValue(start);
+        m_anim->setEndValue(QPoint(0, 0));
+        m_anim->start();
+    }
+    void slideOut() {
+        if (!m_open) return;
+        m_open = false;
+        m_anim->stop();
+        m_anim->setDuration(260);
+        m_anim->setEasingCurve(QEasingCurve::InCubic);
+        m_anim->setStartValue(m_card->pos());
+        m_anim->setEndValue(QPoint(-width() - 8, 0));
+        m_anim->start();
+    }
+    void refit() { updateGeometry(); }
+    QSize sizeHint() const override {
+        // Thẻ có bề rộng cố định (đã scale): phải tôn trọng min/max của thẻ, vì sizeHint của layout bên trong
+        // chỉ theo độ dài chữ (vd. "Take care of your plants!") và sẽ làm khung hẹp lại, cắt thẻ.
+        const int w = std::clamp(m_card->sizeHint().width(), m_card->minimumWidth(), m_card->maximumWidth());
+        int h = m_card->hasHeightForWidth() ? m_card->heightForWidth(w) : m_card->sizeHint().height();
+        h = std::clamp(std::max(h, m_card->minimumSizeHint().height()), m_card->minimumHeight(), m_card->maximumHeight());
+        return {w, h};
+    }
+    QSize minimumSizeHint() const override { return sizeHint(); }
+
+protected:
+    void resizeEvent(QResizeEvent* e) override {
+        QWidget::resizeEvent(e);
+        m_card->setGeometry(m_card->x(), 0, width(), height());
+    }
+    bool event(QEvent* e) override {
+        // Thẻ con đổi cỡ (chữ dài, scale HUD) hoặc khung vừa hiện ra: tính lại cỡ. Lưu ý: khi HUD đang ẩn
+        // (màn đăng nhập) Qt không gửi LayoutRequest, nên showEvent cũng phải báo lại.
+        if (e->type() == QEvent::LayoutRequest || e->type() == QEvent::Show) updateGeometry();
+        return QWidget::event(e);
+    }
+
+private:
+    QWidget* m_card;
+    QPropertyAnimation* m_anim = nullptr;
+    bool m_open = true;
+};
 
 QProgressBar* makeBar(const QString& name) {
     auto* b = new QProgressBar;
@@ -464,7 +532,9 @@ MainWindow::MainWindow(QWidget* parent)
 
     // Thông báo tự về lời nhắc mặc định sau 6 giây
     m_messageTimer.setSingleShot(true);
-    connect(&m_messageTimer, &QTimer::timeout, this, [this] { m_messageLabel->setText(kDefaultTip); });
+    connect(&m_messageTimer, &QTimer::timeout, this, [this] {
+        static_cast<SlideHost*>(m_messageCard)->slideOut();   // hết 5 giây: thẻ Notification trượt ra và ẩn
+    });
 
     connect(&m_timer, &QTimer::timeout, this, &MainWindow::onTick);
     m_timer.start(1000);
@@ -697,7 +767,6 @@ QWidget* MainWindow::buildMessageCard() {
     c.body->setContentsMargins(0, 0, 0, 0);
     c.body->setSpacing(0);
     c.frame->setFixedWidth(kSideCardWidth);
-    m_messageCard = c.frame;
 
     // Thanh tiêu đề xanh: chuông + "Notification" + nút X đỏ
     auto* header = new QFrame;
@@ -723,7 +792,7 @@ QWidget* MainWindow::buildMessageCard() {
     close->setFixedSize(22, 22);
     close->setCursor(Qt::PointingHandCursor);
     close->setToolTip("Đóng thông báo");
-    connect(close, &QPushButton::clicked, this, [this] { m_messageCard->hide(); });
+    connect(close, &QPushButton::clicked, this, [this] { static_cast<SlideHost*>(m_messageCard)->slideOut(); });
     hl->addWidget(close);
     c.body->addWidget(header);
 
@@ -737,7 +806,9 @@ QWidget* MainWindow::buildMessageCard() {
     m_messageLabel->setMinimumHeight(36);
     cl->addWidget(m_messageLabel);
     c.body->addWidget(content);
-    return c.frame;
+    auto* host = new SlideHost(c.frame);              // thẻ trượt vào/ra từ mép trái
+    m_messageCard = host;
+    return host;
 }
 
 // ============================ Avatar người chơi ============================
@@ -1445,6 +1516,7 @@ void MainWindow::applyUiScale() {
     };
     if (m_view->layout()) scaleLayout(m_view->layout());
     for (QLayout* l : m_view->findChildren<QLayout*>()) scaleLayout(l);
+    if (m_messageCard) static_cast<SlideHost*>(m_messageCard)->refit();   // thẻ Notification đổi cỡ => khung chứa tính lại
     refreshAvatar();                              // avatar dựng lại theo cỡ nút mới
 }
 
@@ -1595,6 +1667,11 @@ void MainWindow::goToPlay(int slot) {
     m_transition->play([this, slot] {
         selectSlot(slot);
         m_stack->setCurrentIndex(kScenePlay);
+        m_messageLabel->setText(kDefaultTip);                 // vào màn chơi: lời nhắc trượt vào, 5 giây sau trượt ra
+        auto* host = static_cast<SlideHost*>(m_messageCard);
+        host->refit();
+        host->slideIn();
+        m_messageTimer.start(kNotificationMs);
     });
 }
 
@@ -1719,6 +1796,10 @@ void MainWindow::announce(const QString& text, const std::vector<pg::LevelReward
         if (!r.itemId.empty()) msg += QString(" + 1 %1").arg(QString::fromStdString(r.itemId));
     }
     m_messageLabel->setText(msg);
-    if (m_messageCard) m_messageCard->show();   // có thông báo mới => hiện lại nếu người chơi đã bấm X
-    m_messageTimer.start(6000);   // sau 6 giây tự quay về lời nhắc mặc định
+    if (m_messageCard) {                        // có thông báo mới => trượt vào lại nếu người chơi đã bấm X
+        auto* host = static_cast<SlideHost*>(m_messageCard);
+        host->refit();
+        host->slideIn();
+    }
+    m_messageTimer.start(kNotificationMs);   // thẻ chỉ hiện trong 5 giây rồi tự trượt ra
 }

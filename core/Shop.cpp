@@ -13,6 +13,12 @@ int seedUnlockLevel(const std::string& speciesId) {
     if (speciesId == "eggplant") return 8;
     if (speciesId == "cucumber") return 10;
     if (speciesId == "pumpkin")  return 12;
+    if (speciesId == "cosmo")     return 14;
+    if (speciesId == "daisy")     return 16;
+    if (speciesId == "sunflower") return 18;
+    if (speciesId == "lily")      return 20;
+    if (speciesId == "lavender")  return 22;
+    if (speciesId == "daffodil")  return 24;
     return 1;                                   // radish
 }
 
@@ -27,7 +33,7 @@ Shop::Shop() {
         items_.push_back(std::make_unique<Seed>("seed_" + s.id, s.displayName, s.seedPrice,
                                                 s.id, seedUnlockLevel(s.id)));
 
-    items_.push_back(std::make_unique<Fertilizer>("fertilizer", "Phan bon", 15, 1));
+    items_.push_back(std::make_unique<Fertilizer>("fertilizer", "Fertilizer", 15, 1));
 
     // Skin chau: anh that nam o assets/pots (chau mac dinh "pot_default" = chau1.png, khong ban)
     items_.push_back(std::make_unique<PotSkin>("pot_bunny",    "Bunny pot",         50,  "assets/pots/chau_bunny.png",     1));
@@ -42,7 +48,7 @@ Shop::Shop() {
     items_.push_back(std::make_unique<PlantDecor>("decor_fence",   "Hang rao",  250, "assets/decor/fence.png",   10));
 
     // Bo nen nha kinh: mua 1 lan la doi ca man login, chon slot va man choi (xem ui/BackgroundThemes.h)
-    items_.push_back(std::make_unique<Background>("bg_greenhouse", "Nha kinh", 400, "assets/backgrounds/greenhouse.png", 5));
+    items_.push_back(std::make_unique<Background>("bg_greenhouse", "Green House", 400, "assets/backgrounds/greenhouse.png", 5));
 }
 
 const Item* Shop::find(const std::string& id) const {

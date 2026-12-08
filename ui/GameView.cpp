@@ -82,12 +82,15 @@ void GameView::tickWater() {
 // ---- Hoạt ảnh bón phân ----
 namespace {
 struct FertStep { int frame; int ms; };
-// 0 bao nhỏ hiện ra -> 1 bao thẳng -> 2 nghiêng -> 3 hạt đầu tiên -> 4 dòng hạt -> 5 hạt chạm đất -> 6 tia sáng -> 7 tan dần
+// 0 bao nhỏ hiện ra -> 1 bao thẳng -> 2 nghiêng -> 3 hạt đầu tiên -> 4 dòng hạt -> 5 hạt chạm đất
+// -> 6 bao nghiêng ngược lên, vài hạt cuối -> 7 bao bay đi, hạt thấm vào đất -> 8 tia sáng đầu tiên
+// -> 9 bùng sáng -> 10 tan dần.   Tổng 1560 ms, bằng hoạt ảnh tưới nước.
 const FertStep kFertSteps[] = {
-    {0, 160}, {1, 160}, {2, 180}, {3, 180}, {4, 200}, {5, 220}, {6, 230}, {7, 230},   // tổng 1560 ms, bằng hoạt ảnh tưới nước
+    {0, 140}, {1, 140}, {2, 150}, {3, 150}, {4, 160}, {5, 170},
+    {6, 100}, {7, 110}, {8, 110}, {9, 170}, {10, 160},
 };
 constexpr int    kFertLandStep = 5;        // bước hạt chạm đất: lúc này mới cộng phân thật
-constexpr int    kFertFrames = 8;
+constexpr int    kFertFrames = 11;
 // Mỗi khung vuông: gốc cây ứng với điểm (giữa, 70% chiều cao) của khung; khung rộng = kFertScale x cạnh sprite cây
 constexpr double kFertGroundY = 0.70;
 constexpr double kFertScale = 2.0;
