@@ -38,7 +38,17 @@ add_executable(PlantGame
     ui/QuestCommon.h ui/QuestCommon.cpp
     ui/QuestBar.h ui/QuestBar.cpp
     ui/QuestOverlay.h ui/QuestOverlay.cpp
+    ui/MusicPlayer.h ui/MusicPlayer.cpp
+    ui/PlayerProfile.h ui/PlayerProfile.cpp
+    ui/SessionController.h ui/SessionController.cpp
+    ui/CardHelpers.h
+    ui/HudCards.h ui/HudCards.cpp
+    ui/GameActions.h ui/GameActions.cpp
+    ui/SlideHost.h
+    ui/OverlayHost.h ui/OverlayHost.cpp
+    ui/HudScaler.h ui/HudScaler.cpp
     ui/BugHuntOverlay.h ui/BugHuntOverlay.cpp
+ui/SoundManager.h ui/SoundManager.cpp
 )
 
 # Nap anh + font vao Qt resource: ":/assets/..."

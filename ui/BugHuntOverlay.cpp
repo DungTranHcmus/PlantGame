@@ -15,7 +15,7 @@
 #include <cmath>
 #include <functional>
 #include <vector>
-
+#include "SoundManager.h"
 namespace ui {
 using namespace theme;
 
@@ -398,6 +398,7 @@ void BugHuntOverlay::onTap(const QPointF& pos) {
     const pg::TapOutcome o = m_game.tap(pos.x(), pos.y());
     if (o.hit) {
         const bool good = o.points > 0;
+        if (good) SoundManager::instance().play(Sfx::Pest);   // chỉ khi đập trúng bọ, không phát khi đập nhầm bạn
         m_field->addPop(QPointF(o.x, o.y),
                         good ? QStringLiteral("+%1").arg(o.points) : QString::number(o.points),
                         good ? QColor(0xFF, 0xF3, 0xA0) : QColor(0xFF, 0x8A, 0x9A));

@@ -16,6 +16,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <functional>
+#include "SoundManager.h"
 
 namespace ui {
 using namespace theme;
@@ -392,6 +393,7 @@ void ShopOverlay::buy(const std::string& itemId) {
 
     switch (m_shop.buy(m_player, itemId, qty)) {
     case pg::BuyResult::Ok:
+        ui::SoundManager::instance().play(ui::Sfx::Coin);
         setFooter(consumable ? QStringLiteral("Bought %1 x %2.").arg(qty).arg(name)
                              : QStringLiteral("Bought %1!").arg(name), true);
         emit purchased();

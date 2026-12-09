@@ -3,6 +3,7 @@
 #include <QEnterEvent>
 #include <QPainter>
 #include <QVBoxLayout>
+#include "SoundManager.h"
 
 namespace ui {
 using namespace theme;
@@ -87,6 +88,9 @@ PixelButton::PixelButton(const QString& text, Style style, QWidget* parent)
 void PixelButton::init() {
     setCursor(Qt::PointingHandCursor);
     setFocusPolicy(m_style == Style::Primary || m_style == Style::Secondary ? Qt::TabFocus : Qt::NoFocus);
+    connect(this, &QAbstractButton::clicked, this, [] {
+        ui::SoundManager::instance().play(ui::Sfx::Click);
+    });
 }
 
 void PixelButton::setIconName(const QString& name) { m_iconName = name; update(); }

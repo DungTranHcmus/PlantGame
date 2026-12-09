@@ -6,7 +6,6 @@
 #include <QLabel>
 #include <QPainter>
 #include <QSlider>
-#include <QStackedWidget>
 #include <QVBoxLayout>
 
 namespace ui {
@@ -59,10 +58,7 @@ PauseOverlay::PauseOverlay(QWidget* parent) : QWidget(parent) {
     card->setFill(kPanelPale);
     card->setFixedWidth(380);
 
-    m_pages = new QStackedWidget;
-    m_pages->addWidget(buildMainPage());       // 0
-    m_pages->addWidget(buildSettingsPage());   // 1
-    card->body()->addWidget(m_pages);
+    card->body()->addWidget(buildMainPage());
 
     outer->addWidget(card, 0, Qt::AlignCenter);
 }
@@ -100,9 +96,7 @@ QWidget* PauseOverlay::buildMainPage() {
     v->addSpacing(2);
 
     auto* resume = button(QStringLiteral("Resume"), PixelButton::Style::Primary);
-    auto* settings = button(QStringLiteral("Settings"), PixelButton::Style::Secondary);
     v->addWidget(resume);
-    v->addWidget(settings);
 
     v->addWidget(volumeRow(QStringLiteral("Music"), 70, m_music));
     v->addWidget(volumeRow(QStringLiteral("Sound"), 80, m_sound));
@@ -113,42 +107,11 @@ QWidget* PauseOverlay::buildMainPage() {
     v->addWidget(exitBtn);
 
     connect(resume,   &QAbstractButton::clicked, this, &PauseOverlay::resumeRequested);
-    connect(settings, &QAbstractButton::clicked, this, [this] { m_pages->setCurrentIndex(1); });
     connect(logout,   &QAbstractButton::clicked, this, &PauseOverlay::logoutRequested);
     connect(exitBtn,  &QAbstractButton::clicked, this, &PauseOverlay::exitRequested);
     connect(m_music, &QSlider::valueChanged, this, &PauseOverlay::musicVolumeChanged);
     connect(m_sound, &QSlider::valueChanged, this, &PauseOverlay::soundVolumeChanged);
     return page;
-}
-
-QWidget* PauseOverlay::buildSettingsPage() {
-    auto* page = new QWidget;
-    auto* v = pageSkeleton(page, QStringLiteral("Settings"));
-    v->addSpacing(6);
-
-    m_fullBtn = button(QString(), PixelButton::Style::Primary);
-    auto* back = button(QStringLiteral("Back"), PixelButton::Style::Secondary);
-    v->addWidget(m_fullBtn);
-    v->addWidget(back);
-    updateFullscreenText();
-
-    connect(m_fullBtn, &QAbstractButton::clicked, this, [this] {
-        m_fullscreen = !m_fullscreen;
-        updateFullscreenText();
-        emit fullscreenToggled(m_fullscreen);
-    });
-    connect(back, &QAbstractButton::clicked, this, [this] { m_pages->setCurrentIndex(0); });
-    return page;
-}
-
-void PauseOverlay::updateFullscreenText() {
-    m_fullBtn->setText(m_fullscreen ? QStringLiteral("Fullscreen: On") : QStringLiteral("Fullscreen: Off"));
-}
-
-void PauseOverlay::open(bool fullscreen) {
-    m_fullscreen = fullscreen;
-    updateFullscreenText();
-    m_pages->setCurrentIndex(0);
 }
 
 int PauseOverlay::musicVolume() const { return m_music->value(); }
@@ -161,8 +124,7 @@ void PauseOverlay::paintEvent(QPaintEvent*) {
 
 void PauseOverlay::keyPressEvent(QKeyEvent* e) {
     if (e->key() == Qt::Key_Escape) {
-        if (m_pages->currentIndex() == 1) m_pages->setCurrentIndex(0);   // Settings -> trang chinh
-        else emit resumeRequested();                                     // trang chinh -> tiep tuc
+        emit resumeRequested();                                          // Esc = tiep tuc
     } else {
         QWidget::keyPressEvent(e);
     }
