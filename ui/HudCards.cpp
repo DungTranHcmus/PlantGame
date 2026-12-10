@@ -159,6 +159,13 @@ QWidget* HudCards::buildToolsCard() {
     connect(m_huntBtn, &QPushButton::clicked, this, &HudCards::huntClicked);
     auto* huntRow = new QHBoxLayout;
     huntRow->addWidget(m_huntBtn);                    // nút Bug Hunt căn trái như ảnh mẫu
+
+    m_indexBtn = new QPushButton("Index");            // chữ chỉ hiện khi thiếu ảnh icon
+    m_indexBtn->setObjectName("iconBtn");
+    m_indexBtn->setFixedSize(48, 44);
+    setIconOnly(m_indexBtn, "icons/ui_index.png", 32, "Index");
+    connect(m_indexBtn, &QPushButton::clicked, this, &HudCards::indexClicked);
+    huntRow->addWidget(m_indexBtn);                   // album sưu tầm: ngay cạnh Bug Hunt
     huntRow->addStretch(1);
     c.body->addLayout(huntRow);
     return c.frame;
@@ -328,11 +335,12 @@ void HudCards::showPlant(const pg::Plant* p, bool unlocked, int fertilizer, bool
     m_fertilizeBtn->setText(QString("Fertilize (%1)").arg(fertilizer));
     m_fertilizeBtn->setEnabled(alive && fertilizer > 0 && !busy);
     m_harvestBtn->setEnabled(p && pg::readyToHarvest(*p) && !busy);
-    m_shovelBtn->setEnabled(p != nullptr);
+    m_shovelBtn->setEnabled(p != nullptr && !busy);
 }
 
 void HudCards::lockWater()     { m_waterBtn->setEnabled(false); }
 void HudCards::lockFertilize() { m_fertilizeBtn->setEnabled(false); }
+void HudCards::lockShovel()    { m_shovelBtn->setEnabled(false); }
 void HudCards::resetSpeed()    { m_speedBox->setCurrentIndex(0); }
 
 void HudCards::notify(const QString& message) {

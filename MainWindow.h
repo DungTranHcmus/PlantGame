@@ -15,7 +15,7 @@ class QProgressBar;
 class QPushButton;
 class QStackedLayout;
 class GameView;
-namespace ui { class AuthOverlay; class ShopOverlay; class BagOverlay; class BugHuntOverlay; class SlotSelectScreen; class TransitionOverlay; class PauseOverlay; class QuestBar; class QuestOverlay; class MusicPlayer; class OverlayHost; class PlayerProfile; class HudCards; class GameActions; class SessionController;}
+namespace ui { class AuthOverlay; class ShopOverlay; class BagOverlay; class BugHuntOverlay; class SlotSelectScreen; class TransitionOverlay; class PauseOverlay; class QuestBar; class QuestOverlay; class IndexOverlay; class MusicPlayer; class OverlayHost; class PlayerProfile; class HudCards; class GameActions; class SessionController;}
 
 // 3 cảnh, nối nhau bằng hiệu ứng màn đen quét trái -> phải:
 //   Đăng nhập (ảnh 1)  ->  Chọn slot: 5 chậu trên kệ (ảnh 3)  ->  Màn chơi 1 chậu (ảnh 2)
@@ -53,6 +53,8 @@ private:
     void closeHunt();
     void openQuests();
     void closeQuests();
+    void openIndex();                            // album suu tam cay
+    void closeIndex();
     void equipPot(const QString& potId);          // dung chung cho Shop va Bag
     void equipBackground(const QString& bgId);
     void plantFromBag(const QString& speciesId);
@@ -97,6 +99,7 @@ private:
     ui::PauseOverlay* m_pause = nullptr;
     ui::BugHuntOverlay* m_hunt = nullptr;
     ui::QuestOverlay* m_questOverlay = nullptr;    // màn nhiệm vụ đầy đủ
+    ui::IndexOverlay* m_indexOverlay = nullptr;    // màn Index (album sưu tầm cây)
     bool             m_paused = false;     // đang ở màn Pause: thời gian game đứng yên
 
     // nhạc nền (ui::MusicPlayer: phát lần lượt các bài, hết thì quay lại bài đầu)

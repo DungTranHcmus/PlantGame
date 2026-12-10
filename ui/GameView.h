@@ -51,7 +51,15 @@ public:
     void playFertilize();
     bool isFertilizing() const { return m_fertTimer.isActive(); }
 
+    // Hoạt ảnh xẻng đào (assets/ui/icons/ui_shovel.png, chuyển động dựng bằng code: nâng lên, bổ xuống,
+    // hất đất). Phát shovelHit() đúng lúc lưỡi xẻng cắm xuống (MainWindow dọn cây thật), shovelFinished()
+    // khi xong. Thiếu ảnh => phát luôn cả 2 tín hiệu.
+    void playShovel();
+    bool isShoveling() const { return m_shovelTimer.isActive(); }
+
 signals:
+    void shovelHit();
+    void shovelFinished();
     void waterPoured();
     void wateringFinished();
     void fertilizerLanded();
@@ -99,6 +107,13 @@ private:
     QElapsedTimer m_waterClock;
     int  m_waterFrame = 0;
     bool m_waterPoured = false;
+
+    void tickShovel();
+    void drawShovelFx(QPainter& p, const ui::CoverMap& cm);
+    QPixmap m_shovelPm;
+    QTimer m_shovelTimer;
+    QElapsedTimer m_shovelClock;
+    bool m_shovelHit = false;
 
     void tickFertilize();
     QVector<QPixmap> m_fertFrames;       // cắt từ dải ảnh, nạp lần đầu khi bón

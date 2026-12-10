@@ -63,6 +63,7 @@ bool Player::plantSeed(int slot, const std::string& speciesId) {
     inventory_.remove(seedId);
     garden_.slot(slot).plantSeed(std::move(plant));
     quests_.record(QuestType::Plant);
+    collection_.recordPlanted(speciesId);
     return true;
 }
 
@@ -101,8 +102,10 @@ HarvestResult Player::harvest(int slot) {
     if (!validSlot(slot)) return {};
     GardenSlot& s = garden_.slot(slot);
     if (s.empty()) return {};
+    const std::string speciesId = s.plant()->species().id;   // lay truoc: hoa thu xong thi slot bi don
     const HarvestResult r = s.plant()->harvest();   // da hinh: moi loai tu quyet dinh
     if (!r.success) return r;
+    collection_.recordHarvested(speciesId);
     coins_ += r.coins;
     addXp(r.xp);
     quests_.record(QuestType::Harvest);

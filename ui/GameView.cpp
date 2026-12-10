@@ -18,6 +18,8 @@ GameView::GameView(const QString& backgroundPath, QWidget* parent) : QWidget(par
     connect(&m_waterTimer, &QTimer::timeout, this, &GameView::tickWater);
     m_fertTimer.setInterval(33);
     connect(&m_fertTimer, &QTimer::timeout, this, &GameView::tickFertilize);
+    m_shovelTimer.setInterval(16);                         // ~60 khung/giây cho chuyển động xẻng mượt
+    connect(&m_shovelTimer, &QTimer::timeout, this, &GameView::tickShovel);
 }
 
 // ---- Hoạt ảnh tưới nước ----
@@ -77,6 +79,114 @@ void GameView::tickWater() {
         emit waterPoured();
     }
     update();
+}
+
+// ---- Hoạt ảnh xẻng: 1 sprite, chuyển động nội suy giữa các khoá (góc xoay, độ nâng) + đất bắn ra ----
+namespace {
+constexpr double kShovelPx      = 240.0;   // chiều cao xẻng, px ảnh nền
+constexpr int    kShovelHitMs   = 560;     // lúc lưỡi cắm xuống => dọn cây thật
+constexpr int    kShovelTotalMs = 1250;
+struct ShovelKey { int ms; double ang; double lift; };   // ang: độ, ngược chiều kim đồng hồ; lift: nâng, đơn vị = cỡ xẻng
+const ShovelKey kShovelKeys[] = {
+    {0, -10, 1.00}, {240, -28, 1.35},        // nâng lên, kéo ra sau
+    {430, 34, 0.05}, {560, 40, -0.20},       // bổ xuống, cắm vào đất
+    {820, 8, 0.45}, {1020, -22, 0.85},       // nạy đất lên, hất sang bên
+    {1250, -30, 1.50},                       // rút lên và mờ dần
+};
+constexpr int kShovelKeyCount = int(sizeof(kShovelKeys) / sizeof(kShovelKeys[0]));
+
+double smooth(double u) { return u * u * (3 - 2 * u); }
+
+void shovelPose(int t, double& ang, double& lift) {
+    t = std::clamp(t, 0, kShovelTotalMs);
+    for (int i = 0; i + 1 < kShovelKeyCount; ++i) {
+        const ShovelKey& a = kShovelKeys[i];
+        const ShovelKey& b = kShovelKeys[i + 1];
+        if (t > b.ms) continue;
+        double u = double(t - a.ms) / double(b.ms - a.ms);
+        u = (i == 1) ? u * u * u : smooth(u);             // đoạn bổ xuống: tăng tốc, như dồn lực
+        ang  = a.ang + (b.ang - a.ang) * u;
+        lift = a.lift + (b.lift - a.lift) * u;
+        return;
+    }
+    ang = kShovelKeys[kShovelKeyCount - 1].ang;
+    lift = kShovelKeys[kShovelKeyCount - 1].lift;
+}
+}  // namespace
+
+void GameView::playShovel() {
+    if (m_shovelTimer.isActive()) return;
+    if (m_shovelPm.isNull()) m_shovelPm = QPixmap(QStringLiteral(":/assets/ui/icons/ui_shovel.png"));
+    if (m_shovelPm.isNull()) {                      // chưa có ảnh: không hoạt ảnh, vẫn dọn cây được
+        emit shovelHit();
+        emit shovelFinished();
+        return;
+    }
+    m_shovelHit = false;
+    m_shovelClock.start();
+    m_shovelTimer.start();
+    update();
+}
+
+void GameView::tickShovel() {
+    const qint64 t = m_shovelClock.elapsed();
+    if (!m_shovelHit && t >= kShovelHitMs) {
+        m_shovelHit = true;
+        emit shovelHit();
+    }
+    if (t >= kShovelTotalMs) {
+        m_shovelTimer.stop();
+        update();
+        emit shovelFinished();
+        return;
+    }
+    update();
+}
+
+void GameView::drawShovelFx(QPainter& p, const ui::CoverMap& cm) {
+    if (!m_shovelTimer.isActive() || m_shovelPm.isNull()) return;
+    const int t = int(m_shovelClock.elapsed());
+    const double S = kShovelPx * cm.scale;                  // cỡ xẻng trên màn hình
+    const QPointF land = cm.toWidget(baseImg());            // điểm đất ở gốc cây
+
+    double ang = 0, lift = 0;
+    shovelPose(t, ang, lift);
+
+    p.save();
+    p.setRenderHint(QPainter::SmoothPixmapTransform, false);   // giữ pixel
+    // Mờ dần ở 150ms cuối
+    p.setOpacity(std::clamp((kShovelTotalMs - t) / 150.0, 0.0, 1.0));
+    p.translate(land.x(), land.y() - lift * S);
+    p.rotate(-ang);
+    const double u = S / m_shovelPm.width();
+    // Tâm xoay = mũi lưỡi xẻng (góc dưới trái của sprite 32x32, ~ (4, 28))
+    p.drawPixmap(QRectF(-4 * u, -28 * u, m_shovelPm.width() * u, m_shovelPm.height() * u),
+                 m_shovelPm, QRectF(m_shovelPm.rect()));
+    p.restore();
+
+    // Đất bắn ra: 2 đợt (lúc cắm xuống và lúc hất), bay theo đường parabol, vẽ bằng ô vuông
+    struct Burst { int startMs; double ox, oy; double a0, a1; int n; };
+    const Burst bursts[] = {
+        {kShovelHitMs, 0.0, 0.0, -160.0, -20.0, 9},
+        {900, 0.30, -0.45, -80.0, -10.0, 7},
+    };
+    const QColor soil[2] = {QColor("#7a5230"), QColor("#a06b3d")};
+    const double side = std::max(3.0, S * 0.07);
+    constexpr double kGravity = 4.5;                        // đơn vị cỡ xẻng / giây^2
+    p.setPen(Qt::NoPen);
+    for (const Burst& b : bursts) {
+        if (t < b.startMs) continue;
+        const double tau = (t - b.startMs) / 1000.0;
+        if (tau > 0.75) continue;
+        for (int i = 0; i < b.n; ++i) {
+            const double a = (b.a0 + (b.a1 - b.a0) * i / std::max(1, b.n - 1) + ((i * 37) % 11 - 5)) * 3.14159265358979 / 180.0;
+            const double spd = 0.9 + ((i * 53) % 7) * 0.12;
+            const double x = b.ox + std::cos(a) * spd * tau;
+            const double y = b.oy + std::sin(a) * spd * tau + 0.5 * kGravity * tau * tau;
+            p.setBrush(soil[i % 2]);
+            p.drawRect(QRectF(land.x() + x * S - side / 2, land.y() + y * S - side / 2, side, side));
+        }
+    }
 }
 
 // ---- Hoạt ảnh bón phân ----
@@ -281,6 +391,7 @@ void GameView::paintEvent(QPaintEvent*) {
     if (!m_plant) {   // chậu trống: gợi ý bấm để gieo hạt
         ui::theme::drawChip(p, QPoint(sr.center().x(), sr.top() + sr.height() * 3 / 4),
                             QStringLiteral("+ Plant"), rect());
+        drawShovelFx(p, cm);                       // cây vừa bị dọn: hoạt ảnh xẻng vẫn chạy nốt
         return;
     }
 
@@ -313,10 +424,13 @@ void GameView::paintEvent(QPaintEvent*) {
         p.setRenderHint(QPainter::SmoothPixmapTransform, true);
         p.drawPixmap(dst, m_fertFrames[m_fertFrame], QRectF(m_fertFrames[m_fertFrame].rect()));
     }
+
+    drawShovelFx(p, cm);
 }
 
 void GameView::mousePressEvent(QMouseEvent* e) {
     if (!m_potEnabled || e->button() != Qt::LeftButton) return QWidget::mousePressEvent(e);
+    if (m_shovelTimer.isActive()) return;           // đang đào: bỏ qua thao tác lên chậu
 
     const ui::CoverMap cm = m_bg.map(size());
     const QRect sr = spriteRect(cm);

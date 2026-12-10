@@ -14,6 +14,7 @@ add_library(pg_core STATIC
     core/LevelSystem.cpp core/Inventory.cpp core/Clock.cpp
     core/Shop.cpp core/PestEvent.cpp core/GameManager.cpp
     core/SaveManager.cpp core/AuthManager.cpp core/DailyQuests.cpp core/BugHunt.cpp
+    core/Collection.cpp
 )
 target_include_directories(pg_core PUBLIC ${CMAKE_SOURCE_DIR})
 
@@ -38,6 +39,7 @@ add_executable(PlantGame
     ui/QuestCommon.h ui/QuestCommon.cpp
     ui/QuestBar.h ui/QuestBar.cpp
     ui/QuestOverlay.h ui/QuestOverlay.cpp
+    ui/IndexOverlay.h ui/IndexOverlay.cpp
     ui/MusicPlayer.h ui/MusicPlayer.cpp
     ui/PlayerProfile.h ui/PlayerProfile.cpp
     ui/SessionController.h ui/SessionController.cpp
@@ -70,3 +72,6 @@ target_link_libraries(hunt_test PRIVATE pg_core)
 
 add_executable(quest_test tests/test_quests.cpp)
 target_link_libraries(quest_test PRIVATE pg_core)
+
+add_executable(collection_test tests/test_collection.cpp)
+target_link_libraries(collection_test PRIVATE pg_core)

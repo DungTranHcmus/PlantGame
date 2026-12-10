@@ -39,6 +39,7 @@ public slots:
     void onHuntReward(const pg::HuntResult& r);
     void onWaterPoured();        // từ GameView::waterPoured
     void onFertilizerLanded();   // từ GameView::fertilizerLanded
+    void onShovelHit();          // từ GameView::shovelHit: lưỡi xẻng cắm xuống => dọn cây thật
 
 signals:
     void message(const QString& text, const std::vector<pg::LevelReward>& rewards = {});
@@ -55,6 +56,7 @@ private:
     int         m_selected = 0;
     int         m_waterSlot = 0;   // chuyển từ MainWindow: ô đang được tưới
     int         m_fertSlot = 0;    // chuyển từ MainWindow: ô đang được bón
+    int         m_shovelSlot = 0;  // ô đang bị đào (hoạt ảnh xẻng)
 };
 
 } // namespace ui

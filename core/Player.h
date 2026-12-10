@@ -5,6 +5,7 @@
 #include <vector>
 #include "Common.h"
 #include "BugHunt.h"
+#include "Collection.h"
 #include "DailyQuests.h"
 #include "Garden.h"
 #include "Inventory.h"
@@ -62,6 +63,10 @@ public:
     bool refreshQuests(int dayKey, std::mt19937& rng) { return quests_.refresh(dayKey, rng); }   // true: ngay moi
     bool claimQuest(int index, QuestReward& out);                            // cong coins + XP (level up xem takeRewards)
 
+    // ---- Index (album suu tam cay) ----
+    const Collection& collection() const { return collection_; }
+    Collection&       collection()       { return collection_; }             // SaveManager dung khi nap file
+
     // ---- Mini-game Bat sau ----
     bool      canHunt(Timestamp now) const { return secondsUntilHunt(now) == 0; }
     Timestamp secondsUntilHunt(Timestamp now) const;                  // 0 neu choi duoc ngay
@@ -84,6 +89,7 @@ private:
     Timestamp   huntReadyAt_ = 0;   // gio that (giay): sau moc nay moi duoc choi Bat sau
     int         bugsCaught_ = 0;    // tong so sau da bat (de sau nay lam thanh tich / suu tam)
     DailyQuests quests_;
+    Collection  collection_;                      // loai cay da trong / da thu hoach (Index)
     std::vector<LevelReward> pendingRewards_;     // xem takeRewards()
 };
 

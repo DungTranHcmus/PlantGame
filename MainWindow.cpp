@@ -50,6 +50,7 @@
 #include "ui/BugHuntOverlay.h"
 #include "ui/QuestBar.h"
 #include "ui/QuestOverlay.h"
+#include "ui/IndexOverlay.h"
 #include <QStringList>
 #include "ui/PotSkins.h"
 #include "ui/ShopOverlay.h"
@@ -124,6 +125,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(m_hud, &ui::HudCards::shovelClicked,    m_actions, &ui::GameActions::shovel);
     connect(m_hud, &ui::HudCards::huntClicked,      this, &MainWindow::openHunt);
     connect(m_hud, &ui::HudCards::questsClicked,    this, &MainWindow::openQuests);
+    connect(m_hud, &ui::HudCards::indexClicked,     this, &MainWindow::openIndex);
     connect(m_hud, &ui::HudCards::slotsClicked,     this, &MainWindow::goToSlotSelect);
     connect(m_hud, &ui::HudCards::shopClicked,      this, &MainWindow::openShop);
     connect(m_hud, &ui::HudCards::bagClicked,       this, &MainWindow::openBag);
@@ -136,6 +138,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(m_view, &GameView::fertilizerLanded, m_actions, &ui::GameActions::onFertilizerLanded);
 
     connect(m_view, &GameView::fertilizingFinished, this, &MainWindow::refresh);   // mở khoá các nút
+    connect(m_view, &GameView::shovelHit,           m_actions, &ui::GameActions::onShovelHit);
+    connect(m_view, &GameView::shovelFinished,      this, &MainWindow::refresh);   // mở khoá các nút
 
     auto* topLeft = new QVBoxLayout;
     topLeft->setSpacing(12);
@@ -192,6 +196,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     m_overlays->add(m_bag);
     m_questOverlay = new ui::QuestOverlay;
     m_overlays->add(m_questOverlay);
+    m_indexOverlay = new ui::IndexOverlay;
+    m_overlays->add(m_indexOverlay);
     m_pause = new ui::PauseOverlay;
     m_overlays->add(m_pause);
     m_hunt = new ui::BugHuntOverlay(m_player);
@@ -234,6 +240,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     connect(m_questOverlay, &ui::QuestOverlay::closeRequested, this, &MainWindow::closeQuests);
     connect(m_questOverlay, &ui::QuestOverlay::claimClicked, m_actions, &ui::GameActions::claimQuest);
+
+    connect(m_indexOverlay, &ui::IndexOverlay::closeRequested, this, &MainWindow::closeIndex);
 
     connect(m_hunt, &ui::BugHuntOverlay::closeRequested,  this, &MainWindow::closeHunt);
     connect(m_hunt, &ui::BugHuntOverlay::rewardCollected,   m_actions, &ui::GameActions::onHuntReward);
@@ -457,6 +465,18 @@ void MainWindow::closeQuests() {
     refresh();
 }
 
+void MainWindow::openIndex() {
+    if (!m_session->inGame()) return;
+    m_indexOverlay->setCollection(m_player.collection());
+    m_indexOverlay->open();                         // luôn bắt đầu ở trang lưới
+    m_overlays->openOverlay(m_indexOverlay);
+}
+
+void MainWindow::closeIndex() {
+    m_overlays->closeOverlay(m_indexOverlay);
+    refresh();
+}
+
 void MainWindow::equipPot(const QString& potId) {
     if (m_player.equipPot(m_selected, potId.toStdString())) announce("Pot changed.");
     else announceError("Could not change the pot of this slot.");
@@ -611,6 +631,7 @@ void MainWindow::refresh() {
     // --- thẻ hồ sơ ---
     m_hud->questBar()->setQuests(m_player.quests());
     if (m_questOverlay && m_questOverlay->isVisible()) m_questOverlay->setQuests(m_player.quests());   // mở sẵn: cập nhật theo giây
+    if (m_indexOverlay && m_indexOverlay->isVisible()) m_indexOverlay->setCollection(m_player.collection());
     m_profile->refresh();
     m_hud->setCoins(m_player.coins());
 
@@ -619,7 +640,7 @@ void MainWindow::refresh() {
     if (m_slotScreen) m_slotScreen->update();                  // nhãn Ready!/Withered trên kệ
 
     // --- bảng chỉ số + nút ---
-    const bool busy = m_view && (m_view->isWatering() || m_view->isFertilizing());
+    const bool busy = m_view && (m_view->isWatering() || m_view->isFertilizing() || m_view->isShoveling());
     m_hud->showPlant(selectedPlant(), m_selected < m_player.garden().unlockedCount(),
                      m_player.inventory().count(kFertilizerId), busy);
 }

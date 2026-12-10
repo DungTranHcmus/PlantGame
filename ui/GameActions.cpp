@@ -25,7 +25,7 @@ pg::Plant* GameActions::selectedPlant() const {
 
 // --- doWater ---
 void GameActions::water() {
-    if (!m_view || m_view->isWatering() || m_view->isFertilizing() || !selectedPlant()) return;
+    if (!m_view || m_view->isWatering() || m_view->isFertilizing() || m_view->isShoveling() || !selectedPlant()) return;
     m_waterSlot = m_selected;
     m_hud->lockWater();
     m_view->playWater();                            // nước thật được cộng khi onWaterPoured()
@@ -42,7 +42,7 @@ void GameActions::onWaterPoured() {
 // --- doFertilize ---
 void GameActions::fertilize() {
     pg::Plant* p = selectedPlant();
-    if (!m_view || m_view->isWatering() || m_view->isFertilizing()) return;
+    if (!m_view || m_view->isWatering() || m_view->isFertilizing() || m_view->isShoveling()) return;
     if (!p || p->isWithered() || m_player.inventory().count(kFertilizerId) <= 0) return;
 
     if (p->wouldDieIfFertilized()) {   // lần thứ 4 trong 10 phút => cảnh báo trước khi chết
@@ -84,6 +84,7 @@ void GameActions::harvest() {
 
 // --- doShovel ---
 void GameActions::shovel() {
+    if (!m_view || m_view->isWatering() || m_view->isFertilizing() || m_view->isShoveling()) return;
     const pg::Plant* p = selectedPlant();
     if (!p) return;
     if (!p->isWithered()
@@ -91,7 +92,14 @@ void GameActions::shovel() {
                                  "Remove this plant? You will not get anything back.")
                != QMessageBox::Yes)
         return;
-    m_player.shovel(m_selected);
+    m_shovelSlot = m_selected;
+    m_hud->lockShovel();
+    m_view->playShovel();                           // cây thật được dọn khi onShovelHit()
+}
+
+// --- lưỡi xẻng cắm xuống (GameView::shovelHit) ---
+void GameActions::onShovelHit() {
+    m_player.shovel(m_shovelSlot);
     emit message("Plant removed.");
     emit changed();
 }

@@ -78,7 +78,7 @@ int main() {
         CHECK(shop.buy(p, "khongco") == BuyResult::NotFound, "id sai");
         CHECK(p.equipPot(0, "pot_bunny") && p.garden().slot(0).potSkinId() == "pot_bunny", "gan chau da so huu");
         CHECK(!p.equipPot(0, "pot_hollow"), "khong gan duoc do chua so huu");
-        CHECK(!shop.list(ItemType::Seed).empty() && shop.list(ItemType::Seed).size() == 8, "Shop co 8 loai hat");
+        CHECK(!shop.list(ItemType::Seed).empty() && shop.list(ItemType::Seed).size() == speciesCatalog().size(), "Shop co dung so loai hat cua catalog");
     }
 
     std::printf("== T4: mo khoa slot ==\n");

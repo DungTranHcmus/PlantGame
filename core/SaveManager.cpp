@@ -3,6 +3,7 @@
 #include <array>
 #include <fstream>
 #include <iomanip>
+#include <map>
 #include "PlantFactory.h"
 
 namespace pg {
@@ -49,6 +50,8 @@ bool SaveManager::save(const Player& p, const std::string& path) {
     for (const Quest& q : p.quests().all())
         f << static_cast<int>(q.type) << ' ' << q.target << ' ' << q.progress << ' '
           << q.rewardCoins << ' ' << q.rewardXp << ' ' << (q.claimed ? 1 : 0) << "\n";
+    f << "collection " << p.collection().all().size() << "\n";            // Index: id da_trong da_thu_hoach
+    for (const auto& [id, e] : p.collection().all()) f << id << ' ' << e.planted << ' ' << e.harvested << "\n";
     return f.good();
 }
 
@@ -107,6 +110,7 @@ bool SaveManager::load(Player& p, const std::string& path) {
     int questDay = -1;
     std::array<Quest, DailyQuests::kCount> quests{};
     bool hasQuests = false;
+    std::map<std::string, CollectionEntry> collection;
     std::string extra;
     while (f >> extra) {                            // cac khoi tuy chon, thu tu nao cung duoc
         if (extra == "hunt") {
@@ -127,6 +131,18 @@ bool SaveManager::load(Player& p, const std::string& path) {
             if (!ok) break;                         // khoi hong: bo qua, vao game se sinh nhiem vu moi
             quests = tmp;
             hasQuests = true;
+        } else if (extra == "collection") {
+            std::size_t n = 0;
+            std::map<std::string, CollectionEntry> tmp;
+            bool ok = static_cast<bool>(f >> n) && n <= 1000;
+            for (std::size_t i = 0; ok && i < n; ++i) {
+                std::string id;
+                CollectionEntry e;
+                ok = static_cast<bool>(f >> id >> e.planted >> e.harvested) && e.planted >= 0 && e.harvested >= 0;
+                if (ok) tmp[id] = e;
+            }
+            if (!ok) break;                         // khoi hong: bo qua, album bat dau lai tu cay dang trong
+            collection = std::move(tmp);
         } else {
             break;                                  // khong nhan ra: dung doc
         }
@@ -143,6 +159,7 @@ bool SaveManager::load(Player& p, const std::string& path) {
     p.setBugsCaught(bugsCaught);
     if (hasQuests) p.quests().restore(questDay, quests);
     else           p.quests() = DailyQuests();      // file cu: chua co nhiem vu, se sinh luc vao game
+    p.collection().restore(std::move(collection));  // file cu: album rong (duoi day se danh dau cay dang trong)
     p.inventory().clear();
     for (const auto& [id, n] : inv) p.inventory().add(id, n);
     p.garden().setUnlockedCount(unlocked);
@@ -154,6 +171,7 @@ bool SaveManager::load(Player& p, const std::string& path) {
         if (slots[i].hasPlant) {
             std::unique_ptr<Plant> plant = PlantFactory::fromState(slots[i].st);
             if (!plant) return false;
+            p.collection().markSeen(slots[i].st.speciesId);   // cay dang trong thi it nhat la "da trong"
             s.plantSeed(std::move(plant));
         }
     }

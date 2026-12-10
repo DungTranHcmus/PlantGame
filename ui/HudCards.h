@@ -36,6 +36,7 @@ public:
     void showPlant(const pg::Plant* p, bool unlocked, int fertilizer, bool busy);
     void lockWater();
     void lockFertilize();
+    void lockShovel();
     void resetSpeed();
     void notify(const QString& message);   // trượt vào, 5 giây sau tự trượt ra
     void showDefaultTip();                 // lời nhắc mặc định (dùng khi vào màn chơi)
@@ -48,6 +49,7 @@ signals:
     void harvestClicked();
     void shovelClicked();
     void huntClicked();
+    void indexClicked();
     void questsClicked();
     void slotsClicked();
     void shopClicked();
@@ -66,6 +68,7 @@ private:
     QProgressBar* m_healthBar = nullptr;
     QProgressBar* m_growthBar = nullptr;
     QPushButton*  m_huntBtn = nullptr;
+    QPushButton*  m_indexBtn = nullptr;
     QuestBar*     m_questBar = nullptr;
     QLabel*       m_messageLabel = nullptr;
     SlideHost*    m_slide = nullptr;
