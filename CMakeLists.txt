@@ -14,7 +14,7 @@ add_library(pg_core STATIC
     core/LevelSystem.cpp core/Inventory.cpp core/Clock.cpp
     core/Shop.cpp core/PestEvent.cpp core/GameManager.cpp
     core/SaveManager.cpp core/AuthManager.cpp core/DailyQuests.cpp core/BugHunt.cpp
-    core/Collection.cpp
+    core/Collection.cpp core/Achievements.cpp
 )
 target_include_directories(pg_core PUBLIC ${CMAKE_SOURCE_DIR})
 
@@ -38,12 +38,15 @@ add_executable(PlantGame
     ui/BagOverlay.h ui/BagOverlay.cpp ui/PauseOverlay.h ui/PauseOverlay.cpp ui/BackgroundThemes.h ui/UiScale.h
     ui/QuestCommon.h ui/QuestCommon.cpp
     ui/QuestBar.h ui/QuestBar.cpp
-    ui/QuestOverlay.h ui/QuestOverlay.cpp
+    ui/QuestOverlay.h ui/QuestOverlay.cpp ui/QuestWidgets.h
+    ui/AchievementOverlay.h ui/AchievementOverlay.cpp
+    ui/AchievementToast.h ui/AchievementToast.cpp
     ui/IndexOverlay.h ui/IndexOverlay.cpp
     ui/MusicPlayer.h ui/MusicPlayer.cpp
     ui/PlayerProfile.h ui/PlayerProfile.cpp
     ui/SessionController.h ui/SessionController.cpp
     ui/CardHelpers.h
+    ui/PlateButton.h
     ui/HudCards.h ui/HudCards.cpp
     ui/GameActions.h ui/GameActions.cpp
     ui/SlideHost.h
@@ -75,3 +78,9 @@ target_link_libraries(quest_test PRIVATE pg_core)
 
 add_executable(collection_test tests/test_collection.cpp)
 target_link_libraries(collection_test PRIVATE pg_core)
+
+add_executable(species_test tests/test_species.cpp)
+target_link_libraries(species_test PRIVATE pg_core)
+
+add_executable(achievement_test tests/test_achievements.cpp)
+target_link_libraries(achievement_test PRIVATE pg_core)

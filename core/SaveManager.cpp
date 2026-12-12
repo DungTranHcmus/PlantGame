@@ -33,7 +33,7 @@ bool SaveManager::save(const Player& p, const std::string& path) {
     f << "slots " << cfg::kMaxSlots << "\n";
     for (int i = 0; i < cfg::kMaxSlots; ++i) {
         const GardenSlot& s = p.garden().slot(i);
-        f << "slot " << enc(s.potSkinId()) << ' ' << enc(s.decorId()) << ' ' << (s.empty() ? 0 : 1) << "\n";
+        f << "slot " << enc(s.potSkinId()) << " - " << (s.empty() ? 0 : 1) << "\n";   // "-" = truong decor cu, giu lai de file save cu van doc duoc
         if (s.empty()) continue;
         const PlantState st = s.plant()->state();
         f << st.speciesId << ' ' << st.water << ' ' << st.nutrient << ' ' << st.health << ' '
@@ -50,6 +50,9 @@ bool SaveManager::save(const Player& p, const std::string& path) {
     for (const Quest& q : p.quests().all())
         f << static_cast<int>(q.type) << ' ' << q.target << ' ' << q.progress << ' '
           << q.rewardCoins << ' ' << q.rewardXp << ' ' << (q.claimed ? 1 : 0) << "\n";
+    f << "achievements " << p.achievements().all().size() << "\n";         // id da_bao da_nhan
+    for (const auto& [id, st] : p.achievements().all())
+        f << id << ' ' << (st.announced ? 1 : 0) << ' ' << (st.claimed ? 1 : 0) << "\n";
     f << "collection " << p.collection().all().size() << "\n";            // Index: id da_trong da_thu_hoach
     for (const auto& [id, e] : p.collection().all()) f << id << ' ' << e.planted << ' ' << e.harvested << "\n";
     return f.good();
@@ -82,11 +85,11 @@ bool SaveManager::load(Player& p, const std::string& path) {
     int slotCount = 0;
     if (!(expect("slots") && (f >> slotCount)) || slotCount != cfg::kMaxSlots) return false;
 
-    struct SlotData { std::string pot, decor; bool hasPlant = false; PlantState st; };
+    struct SlotData { std::string pot, legacyDecor; bool hasPlant = false; PlantState st; };
     std::vector<SlotData> slots(slotCount);
     for (SlotData& sd : slots) {
         int has = 0;
-        if (!expect("slot") || !(f >> sd.pot >> sd.decor >> has)) return false;
+        if (!expect("slot") || !(f >> sd.pot >> sd.legacyDecor >> has)) return false;
         sd.hasPlant = has != 0;
         if (!sd.hasPlant) continue;
         int stage = 0, flag = 0;
@@ -111,6 +114,7 @@ bool SaveManager::load(Player& p, const std::string& path) {
     std::array<Quest, DailyQuests::kCount> quests{};
     bool hasQuests = false;
     std::map<std::string, CollectionEntry> collection;
+    std::map<std::string, AchievementState> achievements;
     std::string extra;
     while (f >> extra) {                            // cac khoi tuy chon, thu tu nao cung duoc
         if (extra == "hunt") {
@@ -131,6 +135,18 @@ bool SaveManager::load(Player& p, const std::string& path) {
             if (!ok) break;                         // khoi hong: bo qua, vao game se sinh nhiem vu moi
             quests = tmp;
             hasQuests = true;
+        } else if (extra == "achievements") {
+            std::size_t n = 0;
+            std::map<std::string, AchievementState> tmp;
+            bool ok = static_cast<bool>(f >> n) && n <= 1000;
+            for (std::size_t i = 0; ok && i < n; ++i) {
+                std::string id;
+                int announced = 0, claimed = 0;
+                ok = static_cast<bool>(f >> id >> announced >> claimed);
+                if (ok) tmp[id] = AchievementState{announced != 0 || claimed != 0, claimed != 0};
+            }
+            if (!ok) break;                         // khoi hong: bo qua, thanh tich se duoc bao lai 1 lan
+            achievements = std::move(tmp);
         } else if (extra == "collection") {
             std::size_t n = 0;
             std::map<std::string, CollectionEntry> tmp;
@@ -159,6 +175,7 @@ bool SaveManager::load(Player& p, const std::string& path) {
     p.setBugsCaught(bugsCaught);
     if (hasQuests) p.quests().restore(questDay, quests);
     else           p.quests() = DailyQuests();      // file cu: chua co nhiem vu, se sinh luc vao game
+    p.achievements().restore(std::move(achievements));   // file cu: chua co -> thanh tich da dat se duoc bao khi vao game
     p.collection().restore(std::move(collection));  // file cu: album rong (duoi day se danh dau cay dang trong)
     p.inventory().clear();
     for (const auto& [id, n] : inv) p.inventory().add(id, n);
@@ -167,7 +184,6 @@ bool SaveManager::load(Player& p, const std::string& path) {
         GardenSlot& s = p.garden().slot(i);
         s.clear();
         s.setPotSkin(dec(slots[i].pot));
-        s.setDecor(dec(slots[i].decor));
         if (slots[i].hasPlant) {
             std::unique_ptr<Plant> plant = PlantFactory::fromState(slots[i].st);
             if (!plant) return false;

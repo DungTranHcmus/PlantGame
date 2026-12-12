@@ -16,7 +16,7 @@ GameView::GameView(const QString& backgroundPath, QWidget* parent) : QWidget(par
     setMinimumSize(480, 270);
     m_waterTimer.setInterval(33);                          // ~30 khung/giây
     connect(&m_waterTimer, &QTimer::timeout, this, &GameView::tickWater);
-    m_fertTimer.setInterval(33);
+    m_fertTimer.setInterval(16);
     connect(&m_fertTimer, &QTimer::timeout, this, &GameView::tickFertilize);
     m_shovelTimer.setInterval(16);                         // ~60 khung/giây cho chuyển động xẻng mượt
     connect(&m_shovelTimer, &QTimer::timeout, this, &GameView::tickShovel);
@@ -189,40 +189,38 @@ void GameView::drawShovelFx(QPainter& p, const ui::CoverMap& cm) {
     }
 }
 
-// ---- Hoạt ảnh bón phân ----
+// ---- Hoạt ảnh bón phân: 1 sprite bao phân, mọi chuyển động tính theo thời gian bằng code ----
 namespace {
-struct FertStep { int frame; int ms; };
-// 0 bao nhỏ hiện ra -> 1 bao thẳng -> 2 nghiêng -> 3 hạt đầu tiên -> 4 dòng hạt -> 5 hạt chạm đất
-// -> 6 bao nghiêng ngược lên, vài hạt cuối -> 7 bao bay đi, hạt thấm vào đất -> 8 tia sáng đầu tiên
-// -> 9 bùng sáng -> 10 tan dần.   Tổng 1560 ms, bằng hoạt ảnh tưới nước.
-const FertStep kFertSteps[] = {
-    {0, 140}, {1, 140}, {2, 150}, {3, 150}, {4, 160}, {5, 170},
-    {6, 100}, {7, 110}, {8, 110}, {9, 170}, {10, 160},
-};
-constexpr int    kFertLandStep = 5;        // bước hạt chạm đất: lúc này mới cộng phân thật
-constexpr int    kFertFrames = 11;
-// Mỗi khung vuông: gốc cây ứng với điểm (giữa, 70% chiều cao) của khung; khung rộng = kFertScale x cạnh sprite cây
-constexpr double kFertGroundY = 0.70;
-constexpr double kFertScale = 2.0;
+constexpr int kFertLandMs  = 820;    // hạt đầu tiên chạm đất: lúc này mới cộng phân thật
+constexpr int kFertTotalMs = 1750;
+constexpr double kFertScale = 2.0;   // đơn vị hiệu ứng D = kFertScale x cạnh sprite cây
+
+// Tiến độ 0..1 của đoạn [from, to] tại thời điểm t
+double phase(int t, int from, int to) { return std::clamp(double(t - from) / (to - from), 0.0, 1.0); }
+
+// Cắt riêng bao phân đứng thẳng (khung thứ 2 của dải ảnh) và bỏ viền trong suốt
+QPixmap loadFertBag() {
+    const QImage strip(QStringLiteral(":/assets/effects/fertilize_fx.png"));
+    const int h = strip.height();
+    if (strip.isNull() || strip.width() < 2 * h) return QPixmap();
+    const QImage cell = strip.copy(h, 0, h, h).convertToFormat(QImage::Format_ARGB32);
+    QRect box;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < h; ++x)
+            if (qAlpha(cell.pixel(x, y)) > 40) box |= QRect(x, y, 1, 1);
+    return QPixmap::fromImage(cell.copy(box));
 }
+}  // namespace
 
 void GameView::playFertilize() {
     if (m_fertTimer.isActive()) return;
-    if (m_fertFrames.isEmpty()) {
-        const QPixmap strip(QStringLiteral(":/assets/effects/fertilize_fx.png"));
-        const int h = strip.height();
-        if (!strip.isNull() && h > 0 && strip.width() == h * kFertFrames) {
-            for (int i = 0; i < kFertFrames; ++i) m_fertFrames.push_back(strip.copy(i * h, 0, h, h));
-        }
-    }
-    if (m_fertFrames.size() != kFertFrames) {      // chưa có ảnh: không hoạt ảnh, vẫn bón được
-        m_fertFrames.clear();
+    if (m_fertBag.isNull()) m_fertBag = loadFertBag();
+    if (m_fertBag.isNull()) {                      // chưa có ảnh: không hoạt ảnh, vẫn bón được
         emit fertilizerLanded();
         emit fertilizingFinished();
         return;
     }
     m_fertLanded = false;
-    m_fertFrame = kFertSteps[0].frame;
     m_fertClock.start();
     m_fertTimer.start();
     update();
@@ -230,24 +228,83 @@ void GameView::playFertilize() {
 
 void GameView::tickFertilize() {
     const qint64 t = m_fertClock.elapsed();
-    qint64 acc = 0;
-    int idx = -1;
-    for (int i = 0; i < int(std::size(kFertSteps)); ++i) {
-        acc += kFertSteps[i].ms;
-        if (t < acc) { idx = i; break; }
-    }
-    if (idx < 0) {                                 // hết hoạt ảnh
-        m_fertTimer.stop();
-        update();
-        emit fertilizingFinished();
-        return;
-    }
-    m_fertFrame = kFertSteps[idx].frame;
-    if (!m_fertLanded && idx >= kFertLandStep) {
+    if (!m_fertLanded && t >= kFertLandMs) {
         m_fertLanded = true;
         emit fertilizerLanded();
     }
+    if (t >= kFertTotalMs) m_fertTimer.stop();
     update();
+    if (!m_fertTimer.isActive()) emit fertilizingFinished();
+}
+
+void GameView::drawFertilizeFx(QPainter& p, const QRect& sr) {
+    if (!m_fertTimer.isActive() || m_fertBag.isNull()) return;
+    const int t = int(m_fertClock.elapsed());
+    const double D = sr.width() * kFertScale;
+    const QPointF ground(sr.center().x(), sr.bottom());
+    const double px = std::max(2.0, D / 90.0);     // cỡ 1 "pixel" của hạt và tia sáng
+
+    p.save();
+    p.setPen(Qt::NoPen);
+
+    // Đống phân: lớn dần khi hạt rơi xuống, sau đó lún vào đất
+    const double grow = smooth(phase(t, kFertLandMs, 1100));
+    const double sink = smooth(phase(t, 1200, 1550));
+    if (grow > 0 && sink < 1) {
+        p.setOpacity(1.0 - sink);
+        const double w = D * 0.24 * grow, h = D * 0.07 * grow * (1.0 - sink);
+        p.setBrush(QColor("#7a4a2a"));
+        p.drawRect(QRectF(ground.x() - w / 2, ground.y() - h * 0.45, w, h * 0.45));
+        p.setBrush(QColor("#a8663a"));
+        p.drawRect(QRectF(ground.x() - w * 0.3, ground.y() - h, w * 0.6, h * 0.55));
+    }
+
+    // Hạt phân: mỗi hạt rời miệng bao ở một thời điểm riêng, rơi nhanh dần
+    p.setOpacity(1.0);
+    const QPointF mouth = ground + QPointF(0.05 * D, -0.36 * D);
+    for (int i = 0; i < 22; ++i) {
+        const double u = (t - (520 + i * 22)) / 300.0;      // 0 = ở miệng bao, 1 = chạm đất
+        if (u < 0 || u > 1) continue;
+        const double endX = ground.x() + ((i * i * 7 + i * 3) % 13 - 6) * D * 0.012;
+        const double x = mouth.x() + (endX - mouth.x()) * u;
+        const double y = mouth.y() + (ground.y() - mouth.y()) * (0.25 * u + 0.75 * u * u);
+        p.setBrush(QColor(i % 2 ? "#b0413a" : "#d96b4a"));
+        p.drawRect(QRectF(x - px, y - px, 2 * px, 2 * px));
+    }
+
+    // Bao phân: trượt vào -> nghiêng (lắc nhẹ khi đổ) -> dựng lại -> bay lên và mờ dần
+    const double in   = smooth(phase(t, 0, 300));
+    const double tilt = smooth(phase(t, 250, 560)) - smooth(phase(t, 1040, 1300));
+    const double out  = smooth(phase(t, 1180, 1420));
+    if (out < 1) {
+        const double shake = (t > 560 && t < 1040) ? std::sin((t - 560) / 28.0) * 4.0 : 0.0;
+        const double h = D * 0.38;
+        const double w = h * m_fertBag.width() / m_fertBag.height();
+        p.save();
+        p.setOpacity(in * (1.0 - out));
+        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        p.translate(ground.x() + D * (0.20 + 0.14 * (1.0 - in)),
+                    ground.y() - D * (0.48 + 0.10 * (1.0 - in) + 0.15 * out));
+        p.rotate(-130.0 * tilt + shake);                     // âm = miệng bao quay xuống bên trái
+        p.drawPixmap(QRectF(-w / 2, -h / 2, w, h), m_fertBag, QRectF(m_fertBag.rect()));
+        p.restore();
+    }
+
+    // Tia sáng dấu "+": xuất hiện so le, bay lên, nở ra rồi thu lại
+    const QColor glow[3] = {QColor("#a8f0c8"), QColor("#fff3a8"), QColor("#bfe4ff")};
+    for (int i = 0; i < 14; ++i) {
+        const double u = (t - (1100 + (i * 5 % 14) * 18)) / 400.0;
+        if (u <= 0 || u >= 1) continue;
+        const double size = std::sin(u * 3.14159265358979);
+        const double x = ground.x() + (i - 6.5) * D * 0.032;
+        const double y = ground.y() - D * (0.04 + ((i * 29) % 13) * 0.016 + 0.18 * u);
+        const double arm = px * (1.0 + 2.0 * size);
+        p.setOpacity(size);
+        p.setBrush(glow[i % 3]);
+        p.drawRect(QRectF(x - arm, y - px / 2, 2 * arm, px));
+        p.drawRect(QRectF(x - px / 2, y - arm, px, 2 * arm));
+    }
+    p.restore();
 }
 
 void GameView::setBackground(const QString& resPath) {
@@ -417,13 +474,7 @@ void GameView::paintEvent(QPaintEvent*) {
                             f.width() * s, f.height() * s), f, QRectF(f.rect()));
     }
 
-    // Hiệu ứng bón phân: vẽ đè lên cây, khung căn theo gốc cây
-    if (m_fertTimer.isActive() && m_fertFrame < m_fertFrames.size()) {
-        const double side = sr.width() * kFertScale;
-        const QRectF dst(sr.center().x() - side / 2, sr.bottom() - side * kFertGroundY, side, side);
-        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-        p.drawPixmap(dst, m_fertFrames[m_fertFrame], QRectF(m_fertFrames[m_fertFrame].rect()));
-    }
+    drawFertilizeFx(p, sr);      // vẽ đè lên cây
 
     drawShovelFx(p, cm);
 }

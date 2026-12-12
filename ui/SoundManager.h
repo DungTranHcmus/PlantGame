@@ -7,7 +7,7 @@ class QSoundEffect;
 
 namespace ui {
 
-enum class Sfx { Click, Water, Fertilize, Plant, Harvest, Coin, LevelUp, Error, Pest, Ready, Noti };
+enum class Sfx { Click, Water, Fertilize, Plant, Harvest, Coin, LevelUp, Error, Pest, Ready, Noti, Achievement };
 
 class SoundManager : public QObject {
     Q_OBJECT

@@ -15,7 +15,7 @@ class QProgressBar;
 class QPushButton;
 class QStackedLayout;
 class GameView;
-namespace ui { class AuthOverlay; class ShopOverlay; class BagOverlay; class BugHuntOverlay; class SlotSelectScreen; class TransitionOverlay; class PauseOverlay; class QuestBar; class QuestOverlay; class IndexOverlay; class MusicPlayer; class OverlayHost; class PlayerProfile; class HudCards; class GameActions; class SessionController;}
+namespace ui { class AuthOverlay; class ShopOverlay; class BagOverlay; class BugHuntOverlay; class SlotSelectScreen; class TransitionOverlay; class PauseOverlay; class QuestBar; class QuestOverlay; class AchievementOverlay; class AchievementToast; class IndexOverlay; class MusicPlayer; class OverlayHost; class PlayerProfile; class HudCards; class GameActions; class SessionController;}
 
 // 3 cảnh, nối nhau bằng hiệu ứng màn đen quét trái -> phải:
 //   Đăng nhập (ảnh 1)  ->  Chọn slot: 5 chậu trên kệ (ảnh 3)  ->  Màn chơi 1 chậu (ảnh 2)
@@ -53,6 +53,9 @@ private:
     void closeHunt();
     void openQuests();
     void closeQuests();
+    void openAchievements();                     // màn Achievements (mở từ popup Profile)
+    void closeAchievements();
+    void checkAchievements();                    // thành tích vừa đạt target => hiện "New Achievement Unlock" trên màn hình
     void openIndex();                            // album suu tam cay
     void closeIndex();
     void equipPot(const QString& potId);          // dung chung cho Shop va Bag
@@ -99,6 +102,8 @@ private:
     ui::PauseOverlay* m_pause = nullptr;
     ui::BugHuntOverlay* m_hunt = nullptr;
     ui::QuestOverlay* m_questOverlay = nullptr;    // màn nhiệm vụ đầy đủ
+    ui::AchievementOverlay* m_achOverlay = nullptr;   // màn thành tích: danh sách + nút Claim
+    ui::AchievementToast*   m_toast = nullptr;        // thông báo nổi giữa màn hình khi đạt thành tích
     ui::IndexOverlay* m_indexOverlay = nullptr;    // màn Index (album sưu tầm cây)
     bool             m_paused = false;     // đang ở màn Pause: thời gian game đứng yên
 

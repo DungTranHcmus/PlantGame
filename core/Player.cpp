@@ -34,6 +34,56 @@ bool Player::claimQuest(int index, QuestReward& out) {
     return true;
 }
 
+// ---- Thanh tich ----
+int Player::achievementProgress(int index) const {
+    const auto& defs = achievementDefs();
+    if (index < 0 || index >= static_cast<int>(defs.size())) return 0;
+    const AchievementDef& d = defs[static_cast<std::size_t>(index)];
+    return std::clamp(d.value(*this), 0, d.target);
+}
+
+bool Player::achievementDone(int index) const {
+    const auto& defs = achievementDefs();
+    if (index < 0 || index >= static_cast<int>(defs.size())) return false;
+    return achievementProgress(index) >= defs[static_cast<std::size_t>(index)].target;
+}
+
+bool Player::achievementClaimed(int index) const {
+    const auto& defs = achievementDefs();
+    if (index < 0 || index >= static_cast<int>(defs.size())) return false;
+    return achievements_.get(defs[static_cast<std::size_t>(index)].id).claimed;
+}
+
+int Player::claimableAchievements() const {
+    int n = 0;
+    for (int i = 0; i < static_cast<int>(achievementDefs().size()); ++i)
+        if (achievementClaimable(i)) ++n;
+    return n;
+}
+
+std::vector<int> Player::takeNewAchievements() {
+    std::vector<int> fresh;
+    const auto& defs = achievementDefs();
+    for (int i = 0; i < static_cast<int>(defs.size()); ++i) {
+        const char* id = defs[static_cast<std::size_t>(i)].id;
+        if (!achievementDone(i) || achievements_.get(id).announced) continue;
+        achievements_.markAnnounced(id);
+        fresh.push_back(i);
+    }
+    return fresh;
+}
+
+bool Player::claimAchievement(int index, QuestReward& out) {
+    if (!achievementClaimable(index)) return false;
+    const AchievementDef& d = achievementDefs()[static_cast<std::size_t>(index)];
+    achievements_.markClaimed(d.id);
+    coins_ += d.rewardCoins;                         // giong nhiem vu: khong tinh vao nhiem vu EarnCoins
+    addXp(d.rewardXp);
+    out.coins = d.rewardCoins;
+    out.xp = d.rewardXp;
+    return true;
+}
+
 Timestamp Player::secondsUntilHunt(Timestamp now) const {
     const Timestamp left = huntReadyAt_ - now;
     // chan dong ho may bi chinh lui: khong bao gio phai cho qua mot chu ky cooldown
@@ -123,13 +173,6 @@ bool Player::shovel(int slot) {
 bool Player::equipPot(int slot, const std::string& potId) {
     if (!validSlot(slot) || !inventory_.has(potId)) return false;
     garden_.slot(slot).setPotSkin(potId);
-    return true;
-}
-
-bool Player::equipDecor(int slot, const std::string& decorId) {
-    if (!validSlot(slot)) return false;
-    if (!decorId.empty() && !inventory_.has(decorId)) return false;
-    garden_.slot(slot).setDecor(decorId);
     return true;
 }
 

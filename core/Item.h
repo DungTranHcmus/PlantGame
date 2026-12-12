@@ -3,7 +3,7 @@
 
 namespace pg {
 
-enum class ItemType { Seed, Fertilizer, PotSkin, PlantDecor, Background };
+enum class ItemType { Seed, Fertilizer, PotSkin, Background };
 
 // Lop co so truu tuong cho moi thu ban o Shop
 class Item {
@@ -52,7 +52,6 @@ private:
 };
 
 class PotSkin    : public Cosmetic { public: using Cosmetic::Cosmetic; ItemType type() const override { return ItemType::PotSkin; } };
-class PlantDecor : public Cosmetic { public: using Cosmetic::Cosmetic; ItemType type() const override { return ItemType::PlantDecor; } };
 class Background : public Cosmetic { public: using Cosmetic::Cosmetic; ItemType type() const override { return ItemType::Background; } };
 
 } // namespace pg

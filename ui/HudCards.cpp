@@ -11,6 +11,7 @@
 #include "core/Plant.h"
 #include "core/PlantQuery.h"
 #include "ui/CardHelpers.h"
+#include "ui/PlateButton.h"
 #include "ui/HudScaler.h"
 #include "ui/QuestBar.h"
 #include "ui/SlideHost.h"
@@ -22,6 +23,15 @@ constexpr const char* kDefaultTip = "Take care of your plants!";
 constexpr int         kSideCardWidth = 240;
 constexpr int         kNotificationMs = 5000;   // thời gian thẻ Notification hiện ra
 
+// 4 nút hành động dạng "tấm bảng" (ảnh trong assets/ui/buttons/). Vùng chữ đo trên từng ảnh:
+// {file, chữ từ x0 đến x1 (tỉ lệ chiều rộng ảnh), tâm dọc của chữ (tỉ lệ chiều cao ảnh)}
+constexpr PlateSpec kWaterPlate     {"btn_water.png",     0.40, 0.965, 0.47};
+constexpr PlateSpec kFertilizePlate {"btn_fertilize.png", 0.40, 0.95,  0.506};
+constexpr PlateSpec kHarvestPlate   {"btn_harvest.png",   0.39, 0.965, 0.44};
+constexpr PlateSpec kShovelPlate    {"btn_shovel.png",    0.40, 0.985, 0.57};
+constexpr int         kActionBtnW = 150;     // cỡ chung của 4 nút (ảnh được giữ tỉ lệ, căn giữa trong khung này)
+constexpr int         kActionBtnH = 82;      // muốn nút thấp hơn thì giảm số này
+
 // Nút chỉ có icon (kèm tooltip). Thiếu ảnh => giữ nguyên chữ trên nút.
 void setIconOnly(QPushButton* b, const QString& file, int px, const QString& tip) {
     b->setToolTip(tip);
@@ -31,16 +41,6 @@ void setIconOnly(QPushButton* b, const QString& file, int px, const QString& tip
     b->setIcon(QIcon(pm));
     b->setIconSize(QSize(px, px));
     b->setProperty("pxIconFile", file);       // để applyUiScale dựng lại icon đúng cỡ mới
-    b->setProperty("pxIconPx", px);
-}
-
-// Nút giữ chữ, thêm icon đứng trước chữ
-void addButtonIcon(QPushButton* b, const QString& file, int px) {
-    const QPixmap pm = pixelPixmap(file, px);
-    if (pm.isNull()) return;
-    b->setIcon(QIcon(pm));
-    b->setIconSize(QSize(px, px));
-    b->setProperty("pxIconFile", file);
     b->setProperty("pxIconPx", px);
 }
 
@@ -189,7 +189,6 @@ QWidget* HudCards::buildIconBar() {
         {"Slots", "",                          "icons/ui_slots.png"},   // quay lại màn chọn chậu
         {"Shop",  "Shop is coming soon.",      "icons/ui_shop.png"},
         {"Bag",   "Bag is coming soon.",       "icons/ui_bag.png"},
-        {"Decor", "Decorate is coming soon.",  ""},                     // chưa có icon: giữ chữ
     };   // nút Menu (bánh răng) đứng riêng ở góc dưới phải, xem buildMenuButton
     for (const IconDef& d : defs) {
         auto* b = new QPushButton(d.text);
@@ -221,14 +220,14 @@ QWidget* HudCards::buildActionRow() {
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(14);                // khe nhỏ giữa 4 nút
 
-    m_waterBtn = new QPushButton("Water");
+    m_waterBtn = new PlateButton("Water", kWaterPlate);
     m_waterBtn->setObjectName("waterBtn");
-    m_fertilizeBtn = new QPushButton("Fertilize");
+    m_fertilizeBtn = new PlateButton("Fertilize", kFertilizePlate);
     m_fertilizeBtn->setObjectName("fertilizeBtn");
-    m_harvestBtn = new QPushButton("Harvest");
+    m_harvestBtn = new PlateButton("Harvest", kHarvestPlate);
     m_harvestBtn->setObjectName("harvestBtn");
 
-    m_shovelBtn = new QPushButton("Shovel");        // trước đây nằm ở thẻ Speed bên phải
+    m_shovelBtn = new PlateButton("Shovel", kShovelPlate);        // trước đây nằm ở thẻ Speed bên phải
     m_shovelBtn->setObjectName("shovelBtn");
     connect(m_shovelBtn, &QPushButton::clicked, this, &HudCards::shovelClicked);
 
@@ -236,12 +235,9 @@ QWidget* HudCards::buildActionRow() {
     connect(m_fertilizeBtn, &QPushButton::clicked, this, &HudCards::fertilizeClicked);
     connect(m_harvestBtn, &QPushButton::clicked, this, &HudCards::harvestClicked);
 
-    addButtonIcon(m_waterBtn,     "quest/quest_water.png",     24);
-    addButtonIcon(m_fertilizeBtn, "quest/quest_fertilize.png", 24);
-    addButtonIcon(m_harvestBtn,   "icons/ui_harvest.png",      24);
-    addButtonIcon(m_shovelBtn,    "icons/ui_shovel.png",       24);
+    // Icon đã nằm sẵn trong ảnh của từng nút nên không gắn thêm icon riêng
     for (QPushButton* b : {m_waterBtn, m_fertilizeBtn, m_harvestBtn, m_shovelBtn}) {
-        b->setFixedSize(140, 56);       // cả 4 nút bằng nhau       // thấp hơn một chút để không che đáy chậu trên ảnh nền; rộng thêm chỗ cho icon
+        b->setFixedSize(kActionBtnW, kActionBtnH);   // cả 4 nút bằng nhau (HudScaler tự nhân theo cỡ cửa sổ)
         row->addWidget(b);
     }
     return holder;

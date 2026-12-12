@@ -4,6 +4,7 @@
 #include <utility>
 #include <vector>
 #include "Common.h"
+#include "Achievements.h"
 #include "BugHunt.h"
 #include "Collection.h"
 #include "DailyQuests.h"
@@ -49,7 +50,6 @@ public:
 
     // ---- Trang tri (chi dung duoc do da so huu) ----
     bool equipPot(int slot, const std::string& potId);
-    bool equipDecor(int slot, const std::string& decorId);           // "" de go
     bool equipBackground(const std::string& bgId);
     const std::string& backgroundId() const { return backgroundId_; }
     void setBackground(std::string id) { backgroundId_ = std::move(id); }
@@ -62,6 +62,20 @@ public:
     DailyQuests&       quests()       { return quests_; }                    // SaveManager dung khi nap file
     bool refreshQuests(int dayKey, std::mt19937& rng) { return quests_.refresh(dayKey, rng); }   // true: ngay moi
     bool claimQuest(int index, QuestReward& out);                            // cong coins + XP (level up xem takeRewards)
+
+    // ---- Thanh tich ----
+    // Tien do lay thang tu du lieu Player (xem Achievements.cpp). index = vi tri trong achievementDefs().
+    int  achievementProgress(int index) const;            // da gioi han <= target
+    bool achievementDone(int index) const;
+    bool achievementClaimed(int index) const;
+    bool achievementClaimable(int index) const { return achievementDone(index) && !achievementClaimed(index); }
+    int  claimableAchievements() const;                   // so thanh tich dang cho nhan thuong
+    // Cac thanh tich vua dat target ma chua bao: tra ve 1 lan (goi xong thi danh dau da bao).
+    // UI goi sau moi hanh dong / moi giay de hien "New Achievement Unlock".
+    std::vector<int> takeNewAchievements();
+    bool claimAchievement(int index, QuestReward& out);   // cong coins + XP (level up xem takeRewards)
+    const AchievementLog& achievements() const { return achievements_; }
+    AchievementLog&       achievements()       { return achievements_; }   // SaveManager dung khi nap file
 
     // ---- Index (album suu tam cay) ----
     const Collection& collection() const { return collection_; }
@@ -89,6 +103,7 @@ private:
     Timestamp   huntReadyAt_ = 0;   // gio that (giay): sau moc nay moi duoc choi Bat sau
     int         bugsCaught_ = 0;    // tong so sau da bat (de sau nay lam thanh tich / suu tam)
     DailyQuests quests_;
+    AchievementLog achievements_;                 // co "da bao" / "da nhan" tung thanh tich
     Collection  collection_;                      // loai cay da trong / da thu hoach (Index)
     std::vector<LevelReward> pendingRewards_;     // xem takeRewards()
 };

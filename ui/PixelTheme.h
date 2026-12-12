@@ -35,7 +35,7 @@ void loadFonts();
 QFont font(int pixelSize, bool bold = true);
 
 // ---- Icon 12x12 ve bang code (xem PixelIcons.cpp) ----
-// Ten: heart drop leaf coin bag shop brush gear sun can sack bug sprout
+// Ten: heart drop leaf coin bag shop gear sun can sack bug sprout
 QPixmap icon(const QString& name, int scale);
 
 // ---- Ve ----

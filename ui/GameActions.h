@@ -36,6 +36,7 @@ public slots:
     void unlockNextSlot();
     void onPestClicked(int slotIndex, int pestIndex);
     void claimQuest(int index);
+    void claimAchievement(int index);   // index trong pg::achievementDefs()
     void onHuntReward(const pg::HuntResult& r);
     void onWaterPoured();        // từ GameView::waterPoured
     void onFertilizerLanded();   // từ GameView::fertilizerLanded

@@ -212,19 +212,18 @@ void GameScreen::buildHud() {
     m_plantView = new PlantView;
     grid->addWidget(m_plantView, 1, 1);
 
-    // ---------- Duoi trai: Shop / Bag / Decorate / Settings ----------
+    // ---------- Duoi trai: Shop / Bag / Settings ----------
     auto* tools = new QWidget;
     auto* toolsRow = new QHBoxLayout(tools);
     toolsRow->setContentsMargins(0, 0, 0, 0);
     toolsRow->setSpacing(8);
     struct ToolDef { const char* icon; const char* tip; void (GameScreen::*sig)(); };
-    const ToolDef tools4[] = {
+    const ToolDef tools3[] = {
         {"shop",  "Shop",     &GameScreen::shopClicked},
         {"bag",   "Bag",      &GameScreen::bagClicked},
-        {"brush", "Decorate", &GameScreen::decorateClicked},
         {"gear",  "Settings", &GameScreen::settingsClicked},
     };
-    for (const ToolDef& d : tools4) {
+    for (const ToolDef& d : tools3) {
         auto* b = new PixelButton(PixelButton::Style::Icon);
         b->setIconName(QString::fromLatin1(d.icon));
         b->setToolTip(QString::fromLatin1(d.tip));

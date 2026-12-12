@@ -35,7 +35,6 @@ signals:
     void plantSeedClicked();
     void shopClicked();
     void bagClicked();
-    void decorateClicked();
     void settingsClicked();
     void speedClicked();
 

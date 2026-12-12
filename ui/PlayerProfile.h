@@ -29,13 +29,14 @@ public:
 
 signals:
     void usernameChanged(const QString& oldKey);   // MainWindow nghe để ghi save
+    void achievementsRequested();                  // bấm nút Achievements trong popup: MainWindow mở màn Achievements
 
 private:
     QString avatarPath() const;
     QPixmap avatarPixmap(int size) const;
     void    openProfileDialog();                // tên cũ: openAvatarDialog
     void    openAccountDialog();
-    void    openAchievementDialog();
+    void    updateBadge();                      // chấm vàng trên avatar: số thành tích đang chờ nhận thưởng
     bool    changeUsernameFlow(QWidget* parent);
 
     pg::Player&      m_player;
@@ -46,6 +47,8 @@ private:
     QString          m_password;
 
     QPushButton*  m_avatarBtn = nullptr;
+    QLabel*       m_avatarBadge = nullptr;
+    int           m_badgeCount = -1, m_badgeSize = -1, m_badgeX = -1;   // lần cập nhật gần nhất (tránh làm lại khi không đổi)
     QLabel*       m_nameLabel = nullptr;
     QLabel*       m_levelLabel = nullptr;
     QProgressBar* m_xpBar = nullptr;

@@ -167,6 +167,15 @@ void GameActions::claimQuest(int index) {
     emit changed();
 }
 
+// --- claimAchievement ---
+void GameActions::claimAchievement(int index) {
+    pg::QuestReward r;
+    if (!m_player.claimAchievement(index, r)) return;
+    emit message(QString("Achievement reward: +%1 coins, +%2 XP").arg(r.coins).arg(r.xp), m_player.takeRewards());
+    emit saveRequested();                           // chốt "đã nhận" ngay, tránh nhận lại khi tắt đột ngột
+    emit changed();
+}
+
 // --- onHuntReward ---
 void GameActions::onHuntReward(const pg::HuntResult& r) {
     m_player.claimHunt(r, pg::Clock::nowSeconds());

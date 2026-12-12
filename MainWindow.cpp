@@ -48,6 +48,8 @@
 #include "ui/OverlayHost.h"
 #include "ui/PauseOverlay.h"
 #include "ui/BugHuntOverlay.h"
+#include "ui/AchievementOverlay.h"
+#include "ui/AchievementToast.h"
 #include "ui/QuestBar.h"
 #include "ui/QuestOverlay.h"
 #include "ui/IndexOverlay.h"
@@ -196,6 +198,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     m_overlays->add(m_bag);
     m_questOverlay = new ui::QuestOverlay;
     m_overlays->add(m_questOverlay);
+    m_achOverlay = new ui::AchievementOverlay;
+    m_overlays->add(m_achOverlay);
     m_indexOverlay = new ui::IndexOverlay;
     m_overlays->add(m_indexOverlay);
     m_pause = new ui::PauseOverlay;
@@ -221,6 +225,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     m_stack->addWidget(m_overlays);     // kScenePlay
     m_stack->setCurrentIndex(kSceneLogin);
     m_transition = new ui::TransitionOverlay(stage);
+    m_toast = new ui::AchievementToast(stage);       // nằm trên mọi cảnh + lớp phủ, không chặn chuột
+    connect(m_toast, &ui::AchievementToast::started, this, [](const QString&) {
+        ui::SoundManager::instance().play(ui::Sfx::Achievement);
+    });
     setCentralWidget(stage);
 
     connect(m_pause, &ui::PauseOverlay::resumeRequested, this, &MainWindow::closePause);
@@ -240,6 +248,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     connect(m_questOverlay, &ui::QuestOverlay::closeRequested, this, &MainWindow::closeQuests);
     connect(m_questOverlay, &ui::QuestOverlay::claimClicked, m_actions, &ui::GameActions::claimQuest);
+
+    connect(m_achOverlay, &ui::AchievementOverlay::closeRequested, this, &MainWindow::closeAchievements);
+    connect(m_achOverlay, &ui::AchievementOverlay::claimClicked, m_actions, &ui::GameActions::claimAchievement);
+    connect(m_profile, &ui::PlayerProfile::achievementsRequested, this, &MainWindow::openAchievements);
 
     connect(m_indexOverlay, &ui::IndexOverlay::closeRequested, this, &MainWindow::closeIndex);
 
@@ -409,6 +421,7 @@ void MainWindow::logout() {
     // Màn đen che kín rồi mới dọn dữ liệu và quay về cảnh đăng nhập
     m_transition->play([this] {
         m_player = pg::Player("Guest");
+        m_toast->clear();                           // bỏ các thông báo thành tích còn đang chờ của người chơi cũ
         syncSoundBaseline();
         m_overlays->closeAll();                     // ẩn Shop, Bag, Quests, Pause, Hunt
         m_paused = false;
@@ -463,6 +476,26 @@ void MainWindow::openQuests() {
 void MainWindow::closeQuests() {
     m_overlays->closeOverlay(m_questOverlay);
     refresh();
+}
+
+void MainWindow::openAchievements() {
+    if (!m_session->inGame()) return;
+    m_achOverlay->refresh(m_player);
+    m_overlays->openOverlay(m_achOverlay);
+}
+
+void MainWindow::closeAchievements() {
+    m_overlays->closeOverlay(m_achOverlay);
+    refresh();
+}
+
+// Thành tích vừa đạt target (chưa báo) => xếp hàng hiện "New Achievement Unlock: <tên>". Mỗi thành tích chỉ báo 1 lần
+// (cờ "đã báo" lưu trong file save), nhận thưởng thì bấm Claim ở màn Achievements.
+void MainWindow::checkAchievements() {
+    if (!m_session->inGame()) return;
+    const auto& defs = pg::achievementDefs();
+    for (int i : m_player.takeNewAchievements())
+        m_toast->push(QString::fromLatin1(defs[static_cast<std::size_t>(i)].name));
 }
 
 void MainWindow::openIndex() {
@@ -632,6 +665,8 @@ void MainWindow::refresh() {
     m_hud->questBar()->setQuests(m_player.quests());
     if (m_questOverlay && m_questOverlay->isVisible()) m_questOverlay->setQuests(m_player.quests());   // mở sẵn: cập nhật theo giây
     if (m_indexOverlay && m_indexOverlay->isVisible()) m_indexOverlay->setCollection(m_player.collection());
+    checkAchievements();
+    if (m_achOverlay && m_achOverlay->isVisible()) m_achOverlay->refresh(m_player);
     m_profile->refresh();
     m_hud->setCoins(m_player.coins());
 

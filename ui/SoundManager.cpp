@@ -18,6 +18,7 @@ SoundManager::SoundManager(QObject* parent) : QObject(parent) {
         {Sfx::Plant, "plant"},     {Sfx::Harvest, "harvest"}, {Sfx::Coin, "coin"},
         {Sfx::LevelUp, "levelUp"}, {Sfx::Error, "error"},   {Sfx::Pest, "pest"},
         {Sfx::Ready, "ready"},     {Sfx::Noti, "noti"},
+        {Sfx::Achievement, "achievement"},
     };
     for (const Row& r : table) {
         auto* fx = new QSoundEffect(this);

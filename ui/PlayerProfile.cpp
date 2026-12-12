@@ -20,6 +20,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <vector>
+#include "core/Achievements.h"
 #include "core/AuthManager.h"
 #include "core/Config.h"
 #include "core/LevelSystem.h"
@@ -37,29 +38,6 @@ QString avatarDir() {
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/avatars";
     QDir().mkpath(dir);
     return dir;
-}
-
-// >>> DÁN struct Achievement + achievements() vào đây (xem 3b) <<<
-// Achievement: tiến độ lấy thẳng từ dữ liệu người chơi đã có (level, sâu đã bắt, số chậu đã mở),
-// đều chỉ tăng chứ không giảm nên không cần lưu thêm gì vào file save.
-struct Achievement {
-    const char* name;
-    const char* desc;
-    int         target;
-    int       (*value)(const pg::Player&);
-};
-
-const std::vector<Achievement>& achievements() {
-    static const std::vector<Achievement> list = {
-        {"Green Thumb",     "Reach level 5",       5,  [](const pg::Player& p) { return p.progress().level; }},
-        {"Master Gardener", "Reach level 10",      10, [](const pg::Player& p) { return p.progress().level; }},
-        {"Bug Catcher",     "Catch 10 bugs",       10, [](const pg::Player& p) { return p.bugsCaught(); }},
-        {"Bug Hunter",      "Catch 50 bugs",       50, [](const pg::Player& p) { return p.bugsCaught(); }},
-        {"Landowner",       "Unlock 3 pots",       3,  [](const pg::Player& p) { return p.garden().unlockedCount(); }},
-        {"Full Garden",     "Unlock all 5 pots",   pg::cfg::kMaxSlots,
-                                                       [](const pg::Player& p) { return p.garden().unlockedCount(); }},
-    };
-    return list;
 }
 } // namespace
 
@@ -79,6 +57,27 @@ void PlayerProfile::endSession() {
 void PlayerProfile::setUiScale(double s) {
     m_scale = s > 0.0 ? s : 1.0;
     refreshAvatar();
+    updateBadge();
+}
+
+void PlayerProfile::updateBadge() {
+    if (!m_avatarBadge || !m_avatarBtn) return;
+    const int ready = m_player.claimableAchievements();
+    const int size = ui::scaled(20, m_scale);
+    const int x = m_avatarBtn->width() - size - 1;
+    // refresh() chạy mỗi giây: chỉ đụng vào widget khi có gì đổi (setStyleSheet làm Qt tính lại style, khá nặng)
+    if (ready == m_badgeCount && size == m_badgeSize && x == m_badgeX) return;
+    m_badgeCount = ready; m_badgeSize = size; m_badgeX = x;
+    m_avatarBadge->setVisible(ready > 0);
+    if (ready <= 0) return;
+    m_avatarBadge->setFixedSize(size, size);
+    m_avatarBadge->setText(QString::number(ready));
+    m_avatarBadge->setStyleSheet(QString(
+        "background:#F5B918; color:#4a3300; border:%1px solid #8a5f00; border-radius:%2px;"
+        "font-size:%3px; font-weight:bold; padding:0px;")
+        .arg(ui::scaled(2, m_scale)).arg(size / 2).arg(ui::scaled(11, m_scale)));
+    m_avatarBadge->move(x, 1);   // góc trên-phải, nằm trong nút (widget con bị cắt theo cha)
+    m_avatarBadge->raise();
 }
 
 QWidget* PlayerProfile::buildCard() {
@@ -98,6 +97,13 @@ QWidget* PlayerProfile::buildCard() {
     m_avatarBtn->setToolTip("Click to view / change your avatar");
     connect(m_avatarBtn, &QPushButton::clicked, this, &PlayerProfile::openProfileDialog);
     refreshAvatar();
+
+    // Chấm vàng ở góc avatar: có thành tích đang chờ nhận thưởng (giống chấm trên thanh Daily Quests)
+    m_avatarBadge = new QLabel(m_avatarBtn);
+    m_avatarBadge->setAlignment(Qt::AlignCenter);
+    m_avatarBadge->setAttribute(Qt::WA_TransparentForMouseEvents);
+    m_avatarBadge->hide();
+    updateBadge();
     row->addWidget(m_avatarBtn);
 
     auto* col = new QVBoxLayout;
@@ -135,6 +141,7 @@ void PlayerProfile::refresh() {
         m_xpBar->setValue(pr.xp);
         m_xpBar->setFormat("%v / %m XP");
     }
+    updateBadge();
 }
 // ============================ Avatar người chơi ============================
 
@@ -445,15 +452,16 @@ void PlayerProfile::openProfileDialog() {
     avatarLbl->raise();
 
     // --- 2 nút: Account | Achievements ---
+    const int total = static_cast<int>(pg::achievementDefs().size());
     int done = 0;
-    for (const Achievement& a : achievements())
-        if (a.value(m_player) >= a.target) ++done;
+    for (int i = 0; i < total; ++i)
+        if (m_player.achievementDone(i)) ++done;
 
     auto* accountBtn = new QPushButton("Account");
     accountBtn->setObjectName("profileBtn");
     accountBtn->setCursor(Qt::PointingHandCursor);
     accountBtn->setFocusPolicy(Qt::NoFocus);
-    auto* achBtn = new QPushButton(QString("Achievements (%1/%2)").arg(done).arg(static_cast<int>(achievements().size())));
+    auto* achBtn = new QPushButton(QString("Achievements (%1/%2)").arg(done).arg(total));
     achBtn->setObjectName("profileAchBtn");          // màu vàng riêng (xem stylesheet)
     achBtn->setCursor(Qt::PointingHandCursor);
     achBtn->setFocusPolicy(Qt::NoFocus);
@@ -470,48 +478,14 @@ void PlayerProfile::openProfileDialog() {
         openAccountDialog();                         // username / password như cũ
         refreshPopupAvatar();                        // lỡ đổi ảnh bên trong thì cập nhật luôn
     });
-    connect(achBtn, &QPushButton::clicked, &dlg, [&] { openAchievementDialog(); });
+    bool openAch = false;
+    connect(achBtn, &QPushButton::clicked, &dlg, [&] { openAch = true; dlg.accept(); });   // đóng popup, màn Achievements mở sau đó
     connect(editBtn, &QPushButton::clicked, &dlg, [&] {
         if (changeUsernameFlow(&dlg))
             nameLbl->setText(QString::fromStdString(m_player.username()));
     });
 
     dlg.exec();
-}
-// ============================ Achievement ============================
-
-void PlayerProfile::openAchievementDialog() {
-    QDialog dlg(m_host);
-    dlg.setWindowTitle("Achievements");
-    dlg.setMinimumWidth(340);
-    auto* lay = new QVBoxLayout(&dlg);
-    lay->setSpacing(8);
-
-    for (const Achievement& a : achievements()) {
-        const int cur = a.value(m_player);
-        const bool done = cur >= a.target;
-
-        Card c = makeCard();
-        c.body->setSpacing(4);
-        QString title = a.name;
-        if (done) title += "  -  Completed!";
-        auto* name = new QLabel(title);
-        name->setObjectName("cardTitle");
-        auto* desc = new QLabel(a.desc);
-        desc->setObjectName("hint");
-        auto* bar = makeBar("achBar");
-        bar->setRange(0, a.target);
-        bar->setValue(std::min(cur, a.target));
-        bar->setFormat("%v / %m");
-        c.body->addWidget(name);
-        c.body->addWidget(desc);
-        c.body->addWidget(bar);
-        lay->addWidget(c.frame);
-    }
-
-    auto* closeBtn = new QPushButton("Close");
-    connect(closeBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
-    lay->addWidget(closeBtn);
-    dlg.exec();
+    if (openAch) emit achievementsRequested();
 }
 } // namespace ui
