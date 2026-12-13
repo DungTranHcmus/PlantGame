@@ -166,6 +166,14 @@ QWidget* HudCards::buildToolsCard() {
     setIconOnly(m_indexBtn, "icons/ui_index.png", 32, "Index");
     connect(m_indexBtn, &QPushButton::clicked, this, &HudCards::indexClicked);
     huntRow->addWidget(m_indexBtn);                   // album sưu tầm: ngay cạnh Bug Hunt
+
+    m_cameraBtn = new QPushButton("Camera");          // chụp ảnh cây: ngay cạnh Index. Chữ chỉ hiện khi thiếu ảnh icon
+    m_cameraBtn->setObjectName("iconBtn");
+    m_cameraBtn->setFixedSize(48, 44);
+    setIconOnly(m_cameraBtn, "icons/ui_camera.png", 32, "Take a photo of your plant");
+    if (m_cameraBtn->icon().isNull()) m_cameraBtn->setFixedSize(76, 44);   // chưa có icon: nới nút cho vừa chữ "Camera"
+    connect(m_cameraBtn, &QPushButton::clicked, this, &HudCards::cameraClicked);
+    huntRow->addWidget(m_cameraBtn);
     huntRow->addStretch(1);
     c.body->addLayout(huntRow);
     return c.frame;

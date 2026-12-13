@@ -42,6 +42,8 @@ add_executable(PlantGame
     ui/AchievementOverlay.h ui/AchievementOverlay.cpp
     ui/AchievementToast.h ui/AchievementToast.cpp
     ui/IndexOverlay.h ui/IndexOverlay.cpp
+    ui/PhotoCapture.h ui/PhotoCapture.cpp
+    ui/CameraOverlay.h ui/CameraOverlay.cpp
     ui/MusicPlayer.h ui/MusicPlayer.cpp
     ui/PlayerProfile.h ui/PlayerProfile.cpp
     ui/SessionController.h ui/SessionController.cpp

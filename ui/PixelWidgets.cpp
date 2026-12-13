@@ -148,7 +148,13 @@ void PixelButton::paintEvent(QPaintEvent*) {
     }
     case Style::Icon: {
         const QRect in = drawPanel(p, r, lit ? kPanelFill.lighter(110) : kPanelFill);
-        const QPixmap pm = theme::icon(m_iconName, 3);
+        QPixmap pm;
+        if (!m_pixmap.isNull()) {                             // icon ảnh (vd. ui_camera.png 32px): phóng nguyên số lần, giữ nét pixel
+            const int k = qMax(1, qRound(in.height() * 0.8 / m_pixmap.height()));
+            pm = m_pixmap.scaled(m_pixmap.size() * k, Qt::KeepAspectRatio, Qt::FastTransformation);
+        } else {
+            pm = theme::icon(m_iconName, 3);                  // icon vẽ bằng code
+        }
         p.drawPixmap(in.left() + (in.width() - pm.width()) / 2,
                      in.top() + (in.height() - pm.height()) / 2, pm);
         break;

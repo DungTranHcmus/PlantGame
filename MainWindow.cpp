@@ -7,6 +7,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QFileDialog>
 #include <QFrame>
 #include <QKeyEvent>
@@ -53,6 +54,8 @@
 #include "ui/QuestBar.h"
 #include "ui/QuestOverlay.h"
 #include "ui/IndexOverlay.h"
+#include "ui/CameraOverlay.h"
+#include "ui/PhotoCapture.h"
 #include <QStringList>
 #include "ui/PotSkins.h"
 #include "ui/ShopOverlay.h"
@@ -128,6 +131,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(m_hud, &ui::HudCards::huntClicked,      this, &MainWindow::openHunt);
     connect(m_hud, &ui::HudCards::questsClicked,    this, &MainWindow::openQuests);
     connect(m_hud, &ui::HudCards::indexClicked,     this, &MainWindow::openIndex);
+    connect(m_hud, &ui::HudCards::cameraClicked,    this, &MainWindow::takePhoto);
     connect(m_hud, &ui::HudCards::slotsClicked,     this, &MainWindow::goToSlotSelect);
     connect(m_hud, &ui::HudCards::shopClicked,      this, &MainWindow::openShop);
     connect(m_hud, &ui::HudCards::bagClicked,       this, &MainWindow::openBag);
@@ -206,6 +210,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     m_overlays->add(m_pause);
     m_hunt = new ui::BugHuntOverlay(m_player);
     m_overlays->add(m_hunt);
+    m_camera = new ui::CameraOverlay;
+    m_overlays->add(m_camera);
+    connect(m_camera, &ui::CameraOverlay::shutterClicked,  this, &MainWindow::shootPhoto);
+    connect(m_camera, &ui::CameraOverlay::cancelRequested, this, &MainWindow::closeCamera);
 
     // Bấm sâu / chậu trống / cây chín ngay trên ảnh
     connect(m_view, &GameView::pestClicked, this, [this](int i) { m_actions->onPestClicked(m_selected, i); });
@@ -496,6 +504,39 @@ void MainWindow::checkAchievements() {
     const auto& defs = pg::achievementDefs();
     for (int i : m_player.takeNewAchievements())
         m_toast->push(QString::fromLatin1(defs[static_cast<std::size_t>(i)].name));
+}
+
+// Bấm nút Camera trên HUD: vào chế độ chụp = khung cảnh sạch (không HUD) đóng băng + khung ngắm 4 góc.
+// Bấm nút camera ở giữa phía dưới (shootPhoto) mới chụp thật; Esc / chuột phải để thoát.
+void MainWindow::takePhoto() {
+    if (!m_session->inGame() || !m_view) return;
+    if (!selectedPlant()) {
+        announce("Plant something first, then take a photo!");
+        return;
+    }
+    m_camera->setFrame(ui::photo::grabScene(m_view));           // chụp khung sạch TRƯỚC khi phủ lớp camera lên
+    m_overlays->openOverlay(m_camera);
+}
+
+void MainWindow::closeCamera() {
+    m_overlays->closeOverlay(m_camera);
+}
+
+// Chụp thật: lấy khung đã đóng băng => thoát chế độ chụp => chớp trắng => hộp thoại lưu file.
+void MainWindow::shootPhoto() {
+    const QPixmap shot = m_camera->frame();
+    const pg::Plant* plant = selectedPlant();
+    const QString name = plant ? QString::fromStdString(plant->species().displayName) : QStringLiteral("Plant");
+    closeCamera();
+    ui::photo::flash(m_view);
+    QTimer::singleShot(280, this, [this, shot, name] {           // đợi chớp trắng xong rồi mới hỏi nơi lưu
+        QString path;
+        switch (ui::photo::askAndSave(this, shot, name, &path)) {
+        case ui::photo::SaveResult::Saved:     announce("Photo saved: " + QFileInfo(path).fileName()); break;
+        case ui::photo::SaveResult::Failed:    announceError("Could not save the photo."); break;
+        case ui::photo::SaveResult::Cancelled: break;
+        }
+    });
 }
 
 void MainWindow::openIndex() {

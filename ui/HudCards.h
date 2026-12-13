@@ -50,6 +50,7 @@ signals:
     void shovelClicked();
     void huntClicked();
     void indexClicked();
+    void cameraClicked();
     void questsClicked();
     void slotsClicked();
     void shopClicked();
@@ -69,6 +70,7 @@ private:
     QProgressBar* m_growthBar = nullptr;
     QPushButton*  m_huntBtn = nullptr;
     QPushButton*  m_indexBtn = nullptr;
+    QPushButton*  m_cameraBtn = nullptr;
     QuestBar*     m_questBar = nullptr;
     QLabel*       m_messageLabel = nullptr;
     SlideHost*    m_slide = nullptr;
