@@ -319,10 +319,11 @@ void GameView::setCleanBackground(const QString& resPath) {
     update();
 }
 
-void GameView::setPotSkin(const QString& resPath, double rimRow) {
-    if (resPath == m_potPath && rimRow == m_rimRow) return;
+void GameView::setPotSkin(const QString& resPath, double rimRow, double hangLift) {
+    if (resPath == m_potPath && rimRow == m_rimRow && hangLift == m_hangLift) return;
     m_potPath = resPath;
     m_rimRow = rimRow;
+    m_hangLift = hangLift;
     m_potPm = QPixmap(resPath);       // không đọc được ảnh => về chậu vẽ sẵn trong nền
     measureRim();
     update();
@@ -363,7 +364,8 @@ double GameView::potScaleImg() const {
 double GameView::potTopImg() const {
     const QSize img = m_bg.imageSize();
     const double s = potScaleImg();
-    if (hanging()) return img.height() * kHangRim - m_rimRow * s;          // miệng chậu cố định, chậu rủ xuống
+    // Dây luôn kết thúc ở kHangRim; chậu được nâng lên m_hangLift hàng pixel để móc dây khuất sau thân chậu
+    if (hanging()) return img.height() * kHangRim - (m_rimRow + m_hangLift) * s;
     return img.height() * kFloorY - m_potPm.height() * s;                  // đáy chậu chạm sàn
 }
 

@@ -34,7 +34,8 @@ public:
     // Nền mặc định NHƯNG không có chậu (ảnh nền gốc có chậu vẽ sẵn). Khi có skin chậu thì dùng nền này.
     void setCleanBackground(const QString& resPath);
     // Skin chậu (đường dẫn Qt resource, sprite nền trong suốt). rimRow = hàng pixel của sprite nơi gốc cây đứng.
-    void setPotSkin(const QString& resPath, double rimRow);
+    // hangLift = số hàng pixel nâng chậu lên khi treo (để 2 móc tròn của dây khuất sau thân chậu).
+    void setPotSkin(const QString& resPath, double rimRow, double hangLift = 0);
     // Chế độ chậu treo: vẽ dây (sprite) từ dầm trần xuống miệng chậu, chậu lơ lửng, không đứng trên sàn.
     // Rỗng / không đọc được ảnh => tắt, chậu đứng trên sàn như cũ.
     void setHanging(const QString& ropeResPath);
@@ -94,6 +95,7 @@ private:
     int     m_rimL = 0, m_rimR = 0;    // miệng chậu: cột pixel trái/phải của sprite tại hàng rimRow (đo từ ảnh)
     QString m_potPath;
     double  m_rimRow = 4;
+    double  m_hangLift = 0;
     QString m_defaultPath;
     bool m_potEnabled = false;
     QPointF m_base{0.5, 0.5};

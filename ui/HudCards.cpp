@@ -134,7 +134,7 @@ QWidget* HudCards::buildStatsCard() {
 
 QWidget* HudCards::buildToolsCard() {
     Card c = makeCard();
-    c.frame->setFixedWidth(250);                      // bằng thẻ chỉ số phía trên
+    // Không cố định bề ngang: thẻ co vừa khít hàng 3 nút (Bug Hunt, Index, Camera), không chừa khoảng trống
 
     auto* row = new QHBoxLayout;
     row->setSpacing(8);
@@ -149,7 +149,6 @@ QWidget* HudCards::buildToolsCard() {
 
     row->addWidget(new QLabel("Speed"));
     row->addWidget(m_speedBox);
-    row->addStretch(1);
     c.body->addLayout(row);
 
     m_huntBtn = new QPushButton("Bug Hunt");          // chữ chỉ hiện khi thiếu ảnh icon
@@ -174,7 +173,6 @@ QWidget* HudCards::buildToolsCard() {
     if (m_cameraBtn->icon().isNull()) m_cameraBtn->setFixedSize(76, 44);   // chưa có icon: nới nút cho vừa chữ "Camera"
     connect(m_cameraBtn, &QPushButton::clicked, this, &HudCards::cameraClicked);
     huntRow->addWidget(m_cameraBtn);
-    huntRow->addStretch(1);
     c.body->addLayout(huntRow);
     return c.frame;
 }

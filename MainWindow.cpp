@@ -162,7 +162,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* topRight = new QVBoxLayout;
     topRight->setSpacing(8);
     topRight->addWidget(m_hud->buildStatsCard());
-    topRight->addWidget(m_hud->buildToolsCard());
+    topRight->addWidget(m_hud->buildToolsCard(), 0, Qt::AlignRight);   // thẻ tự co vừa 3 nút, không kéo giãn theo cột
     topRight->addStretch(1);
     root->addLayout(topRight, 0, 2, Qt::AlignTop);
 
@@ -579,7 +579,7 @@ void MainWindow::applyPotSkin() {
     const pg::Item* it = pg::GameManager::instance().shop().find(id);
     if (it && it->type() == pg::ItemType::PotSkin)
         asset = static_cast<const pg::PotSkin*>(it)->assetPath();
-    m_view->setPotSkin(QString(":/") + QString::fromStdString(asset), ui::potRimRow(asset));
+    m_view->setPotSkin(QString(":/") + QString::fromStdString(asset), ui::potRimRow(asset), ui::potHangLift(asset));
 }
 
 void MainWindow::applyBackground() {
